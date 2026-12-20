@@ -3,6 +3,8 @@ package httpClient
 import (
 	"net/http"
 	"time"
+
+	"github.com/v2rayA/v2rayA/common/netguard"
 )
 
 func DirectSubscriptionClient(mark bool) *http.Client {
@@ -10,5 +12,5 @@ func DirectSubscriptionClient(mark bool) *http.Client {
 	transport.Proxy = nil
 	transport.DialContext = DirectDialer(10*time.Second, mark).DialContext
 	transport.DisableKeepAlives = true
-	return &http.Client{Transport: transport, Timeout: 30 * time.Second}
+	return netguard.WrapClient(&http.Client{Transport: transport, Timeout: 30 * time.Second})
 }
