@@ -17,6 +17,8 @@ import en from "@/locales/en";
 import RoutingA from "./RoutingA.vue";
 import RuleDialog from "./routingA/RuleDialog.vue";
 import { template } from "./routingA/template";
+import { russia } from "./routingA/russia";
+import { iran } from "./routingA/iran";
 
 const api = vi.hoisted(() => ({ getRoutingA: vi.fn(), putRoutingA: vi.fn() }));
 vi.mock("@/api", () => api);
@@ -48,6 +50,27 @@ afterEach(() => {
 });
 
 describe("RoutingA dialog", () => {
+  test("offers the Russia and Iran rule sets as confirmed replacements", async () => {
+    for (const [name, code] of [
+      [en.routingA.templates.russia, russia],
+      [en.routingA.templates.iran, iran],
+    ] as const) {
+      const wrapper = mountWithApp(RoutingA);
+      await flushPromises();
+      await button(wrapper, en.routingA.templates.title).trigger("click");
+      await flushPromises();
+      const option = [...document.querySelectorAll(".v-list-item")].find(
+        (item) => item.textContent?.includes(name),
+      );
+      expect(option).toBeDefined();
+      option!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await flushPromises();
+      await respond(true);
+      expect((await textView(wrapper)).element.value).toBe(code);
+      wrapper.unmount();
+    }
+  });
+
   test("loads, highlights and saves rules verbatim without confirming comments", async () => {
     const wrapper = mountWithApp(RoutingA);
     await flushPromises();
