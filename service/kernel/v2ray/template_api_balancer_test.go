@@ -7,10 +7,9 @@ import (
 	"github.com/v2rayA/v2rayA/kernel/coreObj"
 )
 
-// A random group must reach the core as a balancer with the random strategy
-// and no observatory: the core picks a member per connection and never
-// probes, so an observer would only burn probe traffic for nothing.
-func TestRandomGroupGeneratesBalancerWithoutObserver(t *testing.T) {
+// A random group reaches the core as a balancer with the random strategy. An
+// explicit fallback enables health filtering, so the observer is expected.
+func TestRandomGroupGeneratesBalancerWithFallbackObserver(t *testing.T) {
 	tmpl := baseTemplate(t, configure.NewSetting())
 	tmpl.Outbounds = []coreObj.OutboundObject{
 		{Tag: "proxy", Protocol: "vless"},
@@ -41,11 +40,18 @@ func TestRandomGroupGeneratesBalancerWithoutObserver(t *testing.T) {
 	if balancer.Strategy.Type != "random" {
 		t.Fatalf("balancer strategy = %q, want random", balancer.Strategy.Type)
 	}
+	found := false
 	if tmpl.MultiObservatory != nil {
 		for _, o := range tmpl.MultiObservatory.Observers {
 			if o.Tag == "regional" {
-				t.Fatal("the random group got an observatory observer")
+				found = true
 			}
 		}
+	}
+	if !found {
+		t.Fatal("the random group has no observatory observer for its fallback")
+	}
+	if balancer.FallbackTag == "" {
+		t.Fatal("the random group has no fallback tag")
 	}
 }

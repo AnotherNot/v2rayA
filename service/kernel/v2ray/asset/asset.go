@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/adrg/xdg"
@@ -39,6 +40,35 @@ func ReadAssetBody(resp *http.Response) ([]byte, error) {
 		return nil, fmt.Errorf("asset exceeds the 256 MiB download limit")
 	}
 	return b, nil
+}
+
+// writeAssetBody streams a download to a temporary file and replaces the
+// target only after the whole response is on disk.
+func writeAssetBody(resp *http.Response, to string) error {
+	if resp.ContentLength > maxAssetDownloadSize {
+		return fmt.Errorf("asset exceeds the 256 MiB download limit")
+	}
+	// Keep the previous file intact until the entire response is on disk.
+	f, err := os.CreateTemp(filepath.Dir(to), ".asset-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	n, err := io.Copy(f, io.LimitReader(resp.Body, maxAssetDownloadSize+1))
+	if err != nil {
+		return err
+	}
+	if n > maxAssetDownloadSize {
+		return fmt.Errorf("asset exceeds the 256 MiB download limit")
+	}
+	if err := f.Chmod(0644); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), to)
 }
 
 func GetV2rayLocationAssetOverride() string {
@@ -145,14 +175,28 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 	}
 }
 
+var assetLinkMu sync.Mutex
+
 // linkAsset points link at source and returns the file to read. The asset
 // directory can be the configuration directory, where a regular file is one
 // the user put there: it is used as it is instead of being replaced.
 func linkAsset(source, link string) (string, error) {
-	if fi, err := os.Lstat(link); err == nil && fi.Mode().IsRegular() {
-		return link, nil
+	// Version probes and core startup can resolve the same link concurrently.
+	assetLinkMu.Lock()
+	defer assetLinkMu.Unlock()
+	if fi, err := os.Lstat(link); err == nil {
+		if fi.Mode().IsRegular() {
+			return link, nil
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			if dst, err := os.Readlink(link); err == nil && dst == source {
+				return source, nil
+			}
+			if err := os.Remove(link); err != nil {
+				return "", err
+			}
+		}
 	}
-	os.Remove(link)
 	if err := os.Symlink(source, link); err != nil {
 		return "", err
 	}
@@ -165,6 +209,7 @@ func linkAsset(source, link string) (string, error) {
 // it (v2rayA/dist-v2ray-rules-dat). Any geosite database can be supplied
 // under this name through a custom download link.
 const BlocklistAsset = "LoyalsoldierSite.dat"
+
 // coreAssets are the files v2raya_core itself loads by name; it is given
 // XRAY_LOCATION_ASSET and looks nowhere else.
 var coreAssets = []string{"geoip.dat", "geosite.dat", BlocklistAsset, "geoip-only-cn-private.dat"}
@@ -192,8 +237,7 @@ func EnsureCoreAssets(assetDir string) {
 			log.Warn("cannot create the asset directory %v: %v", assetDir, err)
 			return
 		}
-		_ = os.Remove(target)
-		if err := os.Symlink(source, target); err != nil {
+		if _, err := linkAsset(source, target); err != nil {
 			log.Warn("cannot link %v into %v: %v", source, assetDir, err)
 			continue
 		}
@@ -344,14 +388,7 @@ func download(c *http.Client, url string, to string) (err error) {
 	}
 	defer resp.Body.Close()
 	status = resp.Status
-	b, err := ReadAssetBody(resp)
-	if err != nil {
-		return common.Coded("ASSET_DOWNLOAD_FAILED", err, map[string]interface{}{
-			"host":   host,
-			"status": status,
-		})
-	}
-	if err = os.WriteFile(to, b, 0644); err != nil {
+	if err = writeAssetBody(resp, to); err != nil {
 		return common.Coded("ASSET_DOWNLOAD_FAILED", err, map[string]interface{}{
 			"host":   host,
 			"status": status,

@@ -5,11 +5,10 @@ import (
 )
 
 var (
-	Version                  = "debug"
-	FoundNew                 = false
-	RemoteVersion            = ""
-	TickerUpdateGFWList      *time.Ticker
-	TickerUpdateSubscription *time.Ticker
+	Version             = "debug"
+	FoundNew            = false
+	RemoteVersion       = ""
+	TickerUpdateGFWList *time.Ticker
 	// TickerUpdateRoutingSource re-reads the configured rule source so an
 	// updated upstream set reaches a running core. It is never Reset: a rule
 	// source is a URL, not an interval the user sets, so it follows the same

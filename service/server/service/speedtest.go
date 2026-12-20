@@ -23,10 +23,10 @@ import (
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
-// Draft throughput probe: one download per node through a temporary core,
-// reported back and dropped. It mirrors TestHttpLatency's setup (a no-op
-// merge of the two is future work) but measures bytes per second instead of
-// time to first byte, and never persists the result.
+// Draft throughput probe: one download per node through a temporary probe
+// core, reported back and dropped. It mirrors TestHttpLatency's setup but
+// measures bytes per second instead of time to first byte, and never persists
+// the result.
 const (
 	// HttpSpeedTestURL answers arbitrary byte counts, so the download size
 	// does not depend on a fixed fixture file.
@@ -39,18 +39,27 @@ const (
 // reports the throughput in which.Speed ("12.4 Mbit/s" or a latency-style
 // error token). An empty testURL takes the default; non-positive maxBytes
 // takes the default cap.
-func TestHttpSpeed(which []*configure.Which, timeout time.Duration, maxParallel int, testURL string, maxBytes int64) ([]*configure.Which, error) {
+func TestHttpSpeed(ctx context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, testURL string, maxBytes int64) ([]*configure.Which, error) {
 	if testURL == "" {
 		testURL = HttpSpeedTestURL
-	} else if u, err := url.Parse(testURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+	}
+	if err := ValidateNodeProbe("proxy", testURL); err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(testURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return nil, common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL %q must be an HTTP or HTTPS URL with a host", testURL), map[string]interface{}{"testUrl": testURL})
 	}
-	if u, err := url.Parse(testURL); err == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := netguard.CheckURL(ctx, u); err != nil {
-			return nil, common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL host is not a public address: %w", err), map[string]interface{}{"testUrl": u.Hostname()})
+	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := netguard.CheckURL(checkCtx, u); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
+		return nil, common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL host is not a public address: %w", err), map[string]interface{}{"testUrl": u.Hostname()})
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if maxBytes <= 0 {
 		maxBytes = HttpSpeedMaxBytes
@@ -65,8 +74,6 @@ func TestHttpSpeed(which []*configure.Which, timeout time.Duration, maxParallel 
 	if len(which) == 0 {
 		return which, nil
 	}
-	v2rayRunning := v2ray.ProcessManager.Running()
-	wg := new(sync.WaitGroup)
 	vms := make([]serverObj.ServerObj, len(which))
 	loc := configure.NewLocator()
 	for i := range which {
@@ -78,35 +85,11 @@ func TestHttpSpeed(which []*configure.Which, timeout time.Duration, maxParallel 
 		}
 		vms[i] = sr.ServerObj
 	}
-	var (
-		tmpl *v2ray.Template
-		err  error
-	)
-	if v2rayRunning {
-		tmpl, err = v2ray.NewTemplateFromConnectedServers(nil)
-		if err != nil {
-			if !errors.Is(err, v2ray.NoConnectedServerErr) {
-				log.Warn("NewTemplateFromConnectedServers: %v", err)
-			}
-		}
-	}
-	if tmpl == nil {
-		tmpl = v2ray.NewEmptyTemplate(&configure.Setting{
-			RulePortMode: configure.AllowlistMode,
-			TcpFastOpen:  configure.Default,
-			MuxOn:        configure.No,
-			Transparent:  configure.TransparentClose,
-		})
-		tmpl.SetAPI(nil)
-	}
-	handedOver := false
-	defer func() {
-		if !handedOver {
-			_ = tmpl.Close()
-		}
-	}()
+	setting := *configure.GetSettingNotNil()
+	setting.MuxOn = configure.No
+	tmpl := v2ray.NewEmptyTemplate(&setting)
+	defer tmpl.Close()
 	inboundPortMap := make([]string, len(vms))
-	pluginPortMap := make(map[int]int)
 	// The probe inbounds exist for one measurement and have no credentials;
 	// they never leave loopback, even when port sharing serves the LAN.
 	listenAddr := "127.0.0.1"
@@ -156,7 +139,6 @@ func TestHttpSpeed(which []*configure.Which, timeout time.Duration, maxParallel 
 				}
 			}
 			pluginPort = port
-			pluginPortMap[i] = port
 		}
 		err := tmpl.InsertMappingOutbound(v, v2rayInboundPort, false, pluginPort, "socks")
 		if err != nil {
@@ -177,18 +159,18 @@ func TestHttpSpeed(which []*configure.Which, timeout time.Duration, maxParallel 
 	tmpl.Routing.DomainStrategy = "AsIs"
 	addHosts(tmpl, vms)
 	tmpl.SetOutboundSockopt()
-	v2ray.ProcessManager.SetLatencyTesting(true)
-	handedOver = true
-	if err := v2ray.ProcessManager.Start(tmpl); err != nil {
-		v2ray.ProcessManager.SetLatencyTesting(false)
-		if v2rayRunning && configure.GetConnectedServers() != nil {
-			if restoreErr := v2ray.UpdateV2RayConfig(); restoreErr != nil {
-				return nil, fmt.Errorf("%v; cannot restart v2ray-core: %w", err, restoreErr)
-			}
-		}
+	if len(tmpl.Inbounds) == 0 {
+		return which, nil
+	}
+	stop, err := startProbeCore(ctx, tmpl, inboundPortMap)
+	if err != nil {
 		return nil, err
 	}
-	wg = new(sync.WaitGroup)
+	defer stop()
+	wg := new(sync.WaitGroup)
+	if maxParallel < 1 {
+		maxParallel = 1
+	}
 	cc := make(chan interface{}, maxParallel)
 	for i := range which {
 		if which[i].Speed != "" {
@@ -197,28 +179,34 @@ func TestHttpSpeed(which []*configure.Which, timeout time.Duration, maxParallel 
 		}
 		wg.Add(1)
 		go func(i int) {
-			cc <- nil
+			select {
+			case cc <- nil:
+			case <-ctx.Done():
+				wg.Done()
+				return
+			}
 			defer func() { <-cc; wg.Done() }()
-			httpSpeed(which[i], inboundPortMap[i], timeout, testURL, maxBytes)
+			httpSpeed(ctx, which[i], inboundPortMap[i], timeout, testURL, maxBytes)
 			log.Info("Speed done[%v]%v: %v", i+1, which[i].Speed, redact.Link(which[i].Link))
 		}(i)
 	}
 	wg.Wait()
-	v2ray.ProcessManager.SetLatencyTesting(false)
-	if v2rayRunning && configure.GetConnectedServers() != nil {
-		if err := v2ray.UpdateV2RayConfig(); err != nil {
-			return which, fmt.Errorf("cannot restart v2ray-core: %w", err)
+	if ctx.Err() != nil {
+		completed := make([]*configure.Which, 0, len(which))
+		for _, w := range which {
+			if w.Speed != "" {
+				completed = append(completed, w)
+			}
 		}
-	} else {
-		v2ray.ProcessManager.Stop(true)
+		which = completed
 	}
 	if err := configure.NewWhiches(which).SaveSpeeds(); err != nil {
 		return nil, fmt.Errorf("failed to save the speed test result: %v", err)
 	}
-	return which, nil
+	return which, ctx.Err()
 }
 
-func httpSpeed(which *configure.Which, port string, timeout time.Duration, testURL string, maxBytes int64) {
+func httpSpeed(ctx context.Context, which *configure.Which, port string, timeout time.Duration, testURL string, maxBytes int64) {
 	c, err := httpClient.GetHttpClientWithProxy("socks5://127.0.0.1:" + port)
 	if err != nil {
 		which.Speed = "SYSTEM ERROR"
@@ -227,7 +215,7 @@ func httpSpeed(which *configure.Which, port string, timeout time.Duration, testU
 	defer c.CloseIdleConnections()
 	c.Timeout = timeout
 	t := time.Now()
-	req, err := http.NewRequest("GET", testURL, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", testURL, nil)
 	if err != nil {
 		which.Speed = "SYSTEM ERROR"
 		return
@@ -238,6 +226,9 @@ func httpSpeed(which *configure.Which, port string, timeout time.Duration, testU
 	req.Header.Set("User-Agent", "curl/7.70.0")
 	resp, err := c.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
 		which.Speed = speedErrorToken(err)
 		return
 	}
@@ -248,6 +239,9 @@ func httpSpeed(which *configure.Which, port string, timeout time.Duration, testU
 	}
 	n, err := io.Copy(io.Discard, io.LimitReader(resp.Body, maxBytes))
 	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
 		which.Speed = speedErrorToken(err)
 		return
 	}
