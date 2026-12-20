@@ -11,7 +11,6 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
-	"sync"
 	"time"
 
 	"github.com/adrg/xdg"
@@ -130,7 +129,6 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 	if !IsAssetName(filename) {
 		return "", fmt.Errorf("asset name %q must stay inside the asset directory", filename)
 	}
-
 	location := os.Getenv(envKey)
 	// check if XRAY_LOCATION_ASSET is set
 	if location != "" {
@@ -175,28 +173,14 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 	}
 }
 
-var assetLinkMu sync.Mutex
-
 // linkAsset points link at source and returns the file to read. The asset
 // directory can be the configuration directory, where a regular file is one
 // the user put there: it is used as it is instead of being replaced.
 func linkAsset(source, link string) (string, error) {
-	// Version probes and core startup can resolve the same link concurrently.
-	assetLinkMu.Lock()
-	defer assetLinkMu.Unlock()
-	if fi, err := os.Lstat(link); err == nil {
-		if fi.Mode().IsRegular() {
-			return link, nil
-		}
-		if fi.Mode()&os.ModeSymlink != 0 {
-			if dst, err := os.Readlink(link); err == nil && dst == source {
-				return source, nil
-			}
-			if err := os.Remove(link); err != nil {
-				return "", err
-			}
-		}
+	if fi, err := os.Lstat(link); err == nil && fi.Mode().IsRegular() {
+		return link, nil
 	}
+	os.Remove(link)
 	if err := os.Symlink(source, link); err != nil {
 		return "", err
 	}
@@ -237,7 +221,8 @@ func EnsureCoreAssets(assetDir string) {
 			log.Warn("cannot create the asset directory %v: %v", assetDir, err)
 			return
 		}
-		if _, err := linkAsset(source, target); err != nil {
+		_ = os.Remove(target)
+		if err := os.Symlink(source, target); err != nil {
 			log.Warn("cannot link %v into %v: %v", source, assetDir, err)
 			continue
 		}
