@@ -26,12 +26,6 @@ const store = useAppStore();
 const { open: openDialog } = useDialog();
 const open = ref(false);
 
-function select(outbound: string) {
-  store.outboundName = outbound;
-  localStorage.setItem("outboundName", outbound);
-  open.value = false;
-}
-
 function settings(outbound: string) {
   open.value = false;
   openDialog(OutboundGroupDialog, { outbound }, { width: 440 });
@@ -88,7 +82,10 @@ async function remove(outbound: string) {
         :key="outbound"
         :active="outbound === store.outboundName"
         :title="outbound.toUpperCase()"
-        @click="select(outbound)"
+        @click="
+          store.outboundName = outbound;
+          open = false;
+        "
       >
         <template #prepend>
           <v-icon

@@ -44,7 +44,7 @@ export const useAppStore = defineStore("app", {
     running: "checking" as Running,
     networkPaused: false,
     connectedServer: [] as Which[],
-    outboundName: localStorage.getItem("outboundName") ?? "proxy",
+    outboundName: "proxy",
     outbounds: ["proxy"] as string[],
     /** the last observatory frame of each outbound group: what the core sees of its members */
     observatory: {} as Record<string, OutboundStatus[]>,
