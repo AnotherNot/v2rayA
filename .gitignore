@@ -71,3 +71,6 @@ id_rsa
 id_ed25519
 *.pem
 *.key
+
+# Local build artifacts kept out of the tree
+/tmp/
