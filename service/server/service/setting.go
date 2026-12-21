@@ -26,6 +26,9 @@ func GetSetting() *configure.Setting {
 }
 
 func UpdateSetting(setting *configure.Setting) (err error) {
+	if err := ValidateNodeProbe(setting.NodeProbeMode, setting.NodeProbeURL); err != nil {
+		return err
+	}
 	if setting.LogLevel == "" {
 		setting.LogLevel = conf.GetEnvironmentConfig().LogLevel
 	}
@@ -85,11 +88,6 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 		conf.TickerUpdateGFWList.Reset(configure.IntervalHours(setting.GFWListAutoUpdateIntervalHour))
 	} else {
 		conf.TickerUpdateGFWList.Reset(24 * time.Hour * 365 * 100)
-	}
-	if setting.SubscriptionAutoUpdateMode == configure.AutoUpdateAtIntervals {
-		conf.TickerUpdateSubscription.Reset(configure.IntervalHours(setting.SubscriptionAutoUpdateIntervalHour))
-	} else {
-		conf.TickerUpdateSubscription.Reset(24 * time.Hour * 365 * 100)
 	}
 	return
 }

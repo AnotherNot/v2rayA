@@ -59,3 +59,29 @@ test("update and delete address the subscription and leave the reload to the cal
     { method: "get", path: "/api/sharingAddress", body: undefined },
   ]);
 });
+
+test("update forwards the confirmed direct download to the subscription endpoint", async () => {
+  const sent: { method?: string; path: string; body: unknown }[] = [];
+  client.defaults.adapter = async (config) => {
+    sent.push({
+      method: config.method,
+      path: new URL(config.url!, "http://backend.test").pathname,
+      body: config.data ? JSON.parse(config.data) : undefined,
+    });
+    return {
+      config,
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      data: { code: "SUCCESS", data: {} },
+    };
+  };
+  await useSubscriptions().update(subscription, true);
+  expect(sent).toEqual([
+    {
+      method: "put",
+      path: "/api/subscription",
+      body: { id: 3, _type: "subscription", bypassProxy: true },
+    },
+  ]);
+});

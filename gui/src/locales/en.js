@@ -1,4 +1,15 @@
 export default {
+  nodeProbe: {
+    mode: "Node check mode",
+    server: "To server",
+    proxy: "Through proxy",
+    url: "Test URL",
+    title: "Node checks",
+    hint: "Applies to the dashboard and node list. To server checks the connection to the server; Through proxy requests a website through each node.",
+    urlHint:
+      "Leave empty to use https://gstatic.com/generate_204. A failed request can also mean the target website is unavailable.",
+    invalidUrl: "Enter an HTTP(S) URL without credentials.",
+  },
   onboarding: {
     title: "Quick tutorial",
     importTitle: "Import nodes",
@@ -36,10 +47,17 @@ export default {
     sources: { all: "All", local: "Local" },
     membersOnly: "Members only",
     source: "Source",
+    sort: "Sort",
+    sorts: {
+      none: "Default",
+      asc: "Lowest latency first",
+      desc: "Highest latency first",
+    },
     inUse: "In use",
     addToGroup: "Add to proxy group",
     removeFromGroup: "Remove from proxy group",
     selectAll: "Select all",
+    selectFailed: "Select failed",
     autoUpdate: "Auto-update",
     noSubscriptions: "No subscriptions yet",
     noSubscriptionsHint:
@@ -62,7 +80,7 @@ export default {
     switchNode: "Switch",
     proxyGroup: "Proxy group",
     editGroup: "Add or remove nodes",
-    autoFastest: "Auto (lowest latency)",
+    autoFastest: "Auto (group strategy)",
     emptyGroup: "This group has no nodes",
     updateAll: "Update all",
     updatedAt: "Updated {time}",
@@ -127,6 +145,37 @@ export default {
     saveFailed: "Failed to save server: {message}",
   },
   subscription: {
+    updateMode: "Automatic subscription update",
+    updateModes: {
+      disabled: "Disabled",
+      onStart: "On service start",
+      interval: "At an interval",
+      intervalFailsafe: "At an interval with fail-safe recovery",
+    },
+    updateModeHelp: {
+      disabled: "The subscription changes only when you update it manually.",
+      onStart:
+        "Updates once whenever v2rayA starts and once immediately when you change the address or update policy.",
+      interval: "Updates on startup and then at the configured interval.",
+      intervalFailsafe:
+        "Updates on startup and at the regular interval. If every server becomes unavailable, retries at the failure interval until one works.",
+    },
+    allowDirectRecovery: "Ignore subscription download routing during recovery",
+    recoveryRouteHelp:
+      "Allows a direct download if recovery through the configured proxy fails. Manual and regular updates keep their selected route. Direct attempts are logged; your network can see the subscription service address.",
+    updateIntervalMinutes: "Regular interval (minutes)",
+    regularHelp: "Required. Enter a whole number of minutes, at least 1.",
+    failureIntervalMinutes: "Failure retry (minutes)",
+    failureHelp:
+      "Required, at least 1 minute. Refreshes while all servers are unavailable; stops retrying when one works.",
+    intervalInvalid: "Enter a whole number from {minimum} to 525600.",
+    coreStoppedDirect: "The core is stopped. Update without the proxy?",
+    coreStoppedDirectAll:
+      "The core is stopped. Update all subscriptions without the proxy?",
+
+    nodeDns: "Node DNS",
+    nodeDnsHint:
+      "auto keeps the existing order; otherwise enter a pure-IP UDP, TCP, TLS or HTTPS DNS. Applies only with DNS hijack on. DoH needs a URL with a path, such as https://1.1.1.1/dns-query. Latency tests and subscription downloads are unchanged.",
     settingsTitle: "Subscription updates",
     remarks: "Remarks",
     numberServers: "Number of Servers",
@@ -539,6 +588,7 @@ export default {
       kzIps: "Kazakhstan IPs direct",
       irPreset: "Iranian sites direct",
       trIps: "Türkiye IPs direct",
+      iran: "Iranian sites direct, everything else through the proxy",
       ads: "Block advertising domains",
       streaming:
         "Streaming through the proxy (Netflix, Disney, HBO, Prime Video, YouTube, Spotify, TikTok)",
@@ -664,9 +714,12 @@ export default {
     settingSaveFailed: "Failed to save proxy group settings: {message}",
     probeUrl: "Probe URL",
     probeInterval: "Probe Interval",
-    probeUnused:
-      "Random spreads connections without probing; these fields are ignored.",
     type: "Type",
+    strategies: {
+      leastLoad: "Least load",
+      roundRobin: "Round robin",
+      random: "Random",
+    },
   },
   proxyGroup: {
     searchNodes: "Search nodes...",
@@ -813,6 +866,10 @@ export default {
     LINK_MALFORMED: "Malformed {protocol} link: {detail}",
     SUBSCRIPTION_FETCH_FAILED:
       "Could not fetch the subscription from {host}: {detail}",
+    NODE_DNS_INVALID:
+      "Use a pure-IP UDP, TCP, TLS or HTTPS DNS endpoint that does not point to this service’s DNS listener.",
+    NODE_DNS_CONFLICT:
+      "Node domain {domain} uses different DNS endpoints in connected subscriptions. Choose the same endpoint for the shared domain.",
     SUBSCRIPTION_EMPTY: "The subscription contains no servers.",
     SUBSCRIPTION_NOT_FOUND:
       "Subscription #{id} does not exist. Reload the page.",

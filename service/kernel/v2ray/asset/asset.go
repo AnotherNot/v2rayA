@@ -41,6 +41,35 @@ func ReadAssetBody(resp *http.Response) ([]byte, error) {
 	return b, nil
 }
 
+// writeAssetBody streams a download to a temporary file and replaces the
+// target only after the whole response is on disk.
+func writeAssetBody(resp *http.Response, to string) error {
+	if resp.ContentLength > maxAssetDownloadSize {
+		return fmt.Errorf("asset exceeds the 256 MiB download limit")
+	}
+	// Keep the previous file intact until the entire response is on disk.
+	f, err := os.CreateTemp(filepath.Dir(to), ".asset-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	n, err := io.Copy(f, io.LimitReader(resp.Body, maxAssetDownloadSize+1))
+	if err != nil {
+		return err
+	}
+	if n > maxAssetDownloadSize {
+		return fmt.Errorf("asset exceeds the 256 MiB download limit")
+	}
+	if err := f.Chmod(0644); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), to)
+}
+
 func GetV2rayLocationAssetOverride() string {
 	if assetDir := conf.GetEnvironmentConfig().V2rayAssetsDirectory; assetDir != "" {
 		return assetDir
@@ -100,7 +129,6 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 	if !IsAssetName(filename) {
 		return "", fmt.Errorf("asset name %q must stay inside the asset directory", filename)
 	}
-
 	location := os.Getenv(envKey)
 	// check if XRAY_LOCATION_ASSET is set
 	if location != "" {
@@ -165,6 +193,7 @@ func linkAsset(source, link string) (string, error) {
 // it (v2rayA/dist-v2ray-rules-dat). Any geosite database can be supplied
 // under this name through a custom download link.
 const BlocklistAsset = "LoyalsoldierSite.dat"
+
 // coreAssets are the files v2raya_core itself loads by name; it is given
 // XRAY_LOCATION_ASSET and looks nowhere else.
 var coreAssets = []string{"geoip.dat", "geosite.dat", BlocklistAsset, "geoip-only-cn-private.dat"}
@@ -344,14 +373,7 @@ func download(c *http.Client, url string, to string) (err error) {
 	}
 	defer resp.Body.Close()
 	status = resp.Status
-	b, err := ReadAssetBody(resp)
-	if err != nil {
-		return common.Coded("ASSET_DOWNLOAD_FAILED", err, map[string]interface{}{
-			"host":   host,
-			"status": status,
-		})
-	}
-	if err = os.WriteFile(to, b, 0644); err != nil {
+	if err = writeAssetBody(resp, to); err != nil {
 		return common.Coded("ASSET_DOWNLOAD_FAILED", err, map[string]interface{}{
 			"host":   host,
 			"status": status,

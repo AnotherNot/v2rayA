@@ -1,13 +1,32 @@
 package service
 
 import (
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/v2rayA/v2rayA/common"
+	"github.com/v2rayA/v2rayA/common/netguard"
+	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/touch"
 )
+
+func TestModifyMissingSubscriptionIncludesID(t *testing.T) {
+	resetSubscription(t)
+	err := ModifySubscriptionRemark(touch.Subscription{ID: 42})
+	var coded *common.CodedError
+	if !errors.As(err, &coded) || coded.Code != "SUBSCRIPTION_NOT_FOUND" || coded.Params["id"] != 42 {
+		t.Fatalf("error = %#v, want SUBSCRIPTION_NOT_FOUND with id=42", err)
+	}
+}
 
 func TestSubscriptionBodyOverLimitIsRejected(t *testing.T) {
 	client := &http.Client{Transport: updateTransport(func(*http.Request) (*http.Response, error) {
@@ -23,12 +42,126 @@ func TestSubscriptionBodyOverLimitIsRejected(t *testing.T) {
 	}
 }
 
+func TestResolveSubscriptionRejectsInvalidURLs(t *testing.T) {
+	for _, source := range []string{"", "ftp://example.com/sub", "https:///path", "https://example.com/sub\n"} {
+		if _, _, err := ResolveSubscriptionWithClient(source, &http.Client{}); err == nil {
+			t.Errorf("accepted subscription URL %q", source)
+		}
+	}
+}
+
+func TestSubscriptionFetchErrorRedactsAddress(t *testing.T) {
+	const token = "subscription-token-value"
+	const source = "https://provider.test/sub?token=" + token
+	client := &http.Client{Transport: updateTransport(func(*http.Request) (*http.Response, error) {
+		return nil, &url.Error{Op: "Get", URL: source, Err: errors.New("connection refused")}
+	})}
+	_, _, err := ResolveSubscriptionWithClient(source, client)
+	if err == nil {
+		t.Fatal("expected a fetch error")
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("error leaks the subscription token: %v", err)
+	}
+	var coded *common.CodedError
+	if !errors.As(err, &coded) || coded.Code != "SUBSCRIPTION_FETCH_FAILED" {
+		t.Fatalf("error = %#v, want SUBSCRIPTION_FETCH_FAILED", err)
+	}
+	if detail, _ := coded.Params["detail"].(string); strings.Contains(detail, token) {
+		t.Fatalf("error detail leaks the subscription token: %q", detail)
+	}
+}
+
+func TestResolveSubscriptionWithClientRefusesPrivateTarget(t *testing.T) {
+	previous := netguard.AllowPrivate()
+	netguard.SetAllowPrivate(false)
+	t.Cleanup(func() { netguard.SetAllowPrivate(previous) })
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		fmt.Fprint(w, base64.StdEncoding.EncodeToString([]byte("http-proxy://127.0.0.1:1234#test")))
+	}))
+	defer server.Close()
+	_, _, err := ResolveSubscriptionWithClient(server.URL+"/sub", server.Client())
+	if !errors.Is(err, netguard.ErrPrivateAddress) {
+		t.Fatalf("error = %v, want ErrPrivateAddress", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("the private server received %d requests, want 0", hits.Load())
+	}
+}
+
 func TestSubscriptionCoreApplyErrorWrapsCause(t *testing.T) {
 	cause := errors.New("reload failed")
 	err := subscriptionCoreApplyError(cause)
 	if !errors.Is(err, cause) || !strings.HasPrefix(err.Error(), "subscription stored, but the core could not apply it:") {
 		t.Fatalf("error = %v", err)
 	}
+}
+
+func TestParseProfileTitle(t *testing.T) {
+	for _, tc := range []struct{ header, want string }{
+		{"", ""},
+		{"  Example Network  ", "Example Network"},
+		{"base64:" + base64.StdEncoding.EncodeToString([]byte("Сеть 🌐")), "Сеть 🌐"},
+		{"base64:" + base64.RawStdEncoding.EncodeToString([]byte("日本語!")), "日本語!"},
+		{"base64:???", ""},
+		{"base64:/w==", ""},
+		{"base64:YQpi", ""},
+	} {
+		if got := parseProfileTitle(tc.header); got != tc.want {
+			t.Errorf("parseProfileTitle(%q) = %q, want %q", tc.header, got, tc.want)
+		}
+	}
+}
+
+func TestSubscriptionProfileTitleLifecycle(t *testing.T) {
+	const address = "https://example.test/sub"
+	title, body := "Example", "http-proxy://127.0.0.1:1234#node"
+	client := &http.Client{Transport: updateTransport(func(*http.Request) (*http.Response, error) {
+		header := make(http.Header)
+		header.Set("Profile-Title", title)
+		return &http.Response{
+			StatusCode: http.StatusOK, Header: header,
+			Body: io.NopCloser(strings.NewReader(body)),
+		}, nil
+	})}
+	oldClient := directSubscriptionClient
+	directSubscriptionClient = func() *http.Client { return client }
+	t.Cleanup(func() { directSubscriptionClient = oldClient })
+	options := SubscriptionFetchOptions{BypassProxy: true}
+	index := configure.GetLenSubscriptions()
+	if err := ImportSubscriptionWithOptions(address, options); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = configure.RemoveSubscriptions([]int{index}) })
+	check := func(wantTitle, wantRemark string) {
+		t.Helper()
+		sub := touch.GenerateTouch().Subscriptions[index]
+		if sub.ProfileTitle != wantTitle || sub.Remarks != wantRemark {
+			t.Fatalf("title %q, remark %q; want %q, %q", sub.ProfileTitle, sub.Remarks, wantTitle, wantRemark)
+		}
+	}
+	check("Example", "")
+	item := touch.Subscription{ID: index + 1, Address: address, Remarks: "Local"}
+	if err := ModifySubscriptionRemark(item); err != nil {
+		t.Fatal(err)
+	}
+	title = "base64:" + base64.StdEncoding.EncodeToString([]byte("Новая сеть"))
+	if err := UpdateSubscriptionWithOptions(index, false, options); err != nil {
+		t.Fatal(err)
+	}
+	check("Новая сеть", "Local")
+	title, body = "", ""
+	if err := UpdateSubscriptionWithOptions(index, false, options); err == nil {
+		t.Fatal("empty subscription accepted")
+	}
+	check("Новая сеть", "Local")
+	body = "http-proxy://127.0.0.1:1234#node"
+	if err := UpdateSubscriptionWithOptions(index, false, options); err != nil {
+		t.Fatal(err)
+	}
+	check("", "Local")
 }
 
 func TestSubscriptionUserInfoString(t *testing.T) {
@@ -68,5 +201,76 @@ func TestParseSubscriptionUserInfoHeader(t *testing.T) {
 	empty := parseSubscriptionUserInfo("")
 	if empty.Known() {
 		t.Fatal("an empty header must not count as known")
+	}
+}
+
+func TestModifySubscriptionNodeDNS(t *testing.T) {
+	index := configure.GetLenSubscriptions()
+	if err := configure.AppendSubscriptions([]*configure.SubscriptionRaw{{
+		Address: "https://example.test/sub",
+		NodeDns: "tcp://1.1.1.1:53",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = configure.RemoveSubscriptions([]int{index}) })
+	item := touch.Subscription{ID: index + 1, Address: "https://example.test/sub", Remarks: "old client"}
+	if err := ModifySubscriptionRemark(item); err != nil {
+		t.Fatal(err)
+	}
+	if got := configure.GetSubscription(index).NodeDns; got != "tcp://1.1.1.1:53" {
+		t.Fatalf("old client cleared node DNS: %q", got)
+	}
+	item.NodeDns = "tls://dns.example"
+	if err := ModifySubscriptionRemark(item); err == nil {
+		t.Fatal("accepted a domain node DNS")
+	}
+	if got := configure.GetSubscription(index).NodeDns; got != "tcp://1.1.1.1:53" {
+		t.Fatalf("rejected node DNS was persisted: %q", got)
+	}
+	item.NodeDns = "[2001:db8::1]:5353"
+	if err := ModifySubscriptionRemark(item); err != nil {
+		t.Fatal(err)
+	}
+	if got := configure.GetSubscription(index).NodeDns; got != "udp://[2001:db8::1]:5353" {
+		t.Fatalf("normalized node DNS = %q", got)
+	}
+	item.NodeDns = "auto"
+	if err := ModifySubscriptionRemark(item); err != nil {
+		t.Fatal(err)
+	}
+	if got := touch.GenerateTouch().Subscriptions[index].NodeDns; got != "auto" {
+		t.Fatalf("touch node DNS = %q", got)
+	}
+}
+
+func TestModifySubscriptionPreservesUnchangedInvalidNodeDNS(t *testing.T) {
+	for _, endpoint := range []string{"invalid", "udp://127.0.0.1:52353"} {
+		t.Run(endpoint, func(t *testing.T) {
+			index := configure.GetLenSubscriptions()
+			if err := configure.AppendSubscriptions([]*configure.SubscriptionRaw{{
+				Address: "https://example.test/sub", NodeDns: endpoint,
+				UpdateMode:            configure.SubscriptionUpdateIntervalFailsafe,
+				UpdateIntervalMinutes: 15, FailureIntervalMinutes: 2, AllowDirectRecovery: true,
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = configure.RemoveSubscriptions([]int{index}) })
+			before := configure.GetSubscription(index)
+			item := touch.Subscription{ID: index + 1, Address: before.Address, Remarks: "renamed", NodeDns: endpoint}
+			if err := ModifySubscriptionRemark(item); err != nil {
+				t.Fatal(err)
+			}
+			got := configure.GetSubscription(index)
+			if got.Remarks != "renamed" || got.NodeDns != endpoint || got.DatabaseID != before.DatabaseID || got.UpdateMode != before.UpdateMode || got.UpdateIntervalMinutes != 15 || got.FailureIntervalMinutes != 2 || !got.AllowDirectRecovery {
+				t.Fatalf("settings not preserved: %+v", got)
+			}
+			item.NodeDns = "different-invalid"
+			if err := ModifySubscriptionRemark(item); err == nil {
+				t.Fatal("accepted a changed invalid endpoint")
+			}
+			if got := configure.GetSubscription(index); got.NodeDns != endpoint {
+				t.Fatalf("changed invalid endpoint persisted: %+v", got)
+			}
+		})
 	}
 }

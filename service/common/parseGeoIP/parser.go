@@ -7,6 +7,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 
 	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
@@ -43,6 +44,7 @@ type codesCacheKey struct {
 var (
 	parserCache, _       = lru.New[parserCacheKey, parserResult](128)
 	countryCodesCache, _ = lru.New[codesCacheKey, []string](8)
+	cacheMu              sync.Mutex
 )
 
 func Parser(filename string, countryCode string) ([]string, []string, error) {
@@ -50,6 +52,9 @@ func Parser(filename string, countryCode string) ([]string, []string, error) {
 	if countryCode == "" {
 		return nil, nil, ErrCountryNotFound
 	}
+	// Serialize misses, including stat, so a waiter cannot restore an old generation.
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
 	realpath, info, err := assetInfo(filename)
 	if err != nil {
 		return nil, nil, err
@@ -63,6 +68,11 @@ func Parser(filename string, countryCode string) ([]string, []string, error) {
 	}
 	if cached, ok := parserCache.Get(cacheKey); ok {
 		return cached.ipv4, cached.ipv6, nil
+	}
+	for _, key := range parserCache.Keys() {
+		if key.path == realpath && (key.size != cacheKey.size || key.modTime != cacheKey.modTime) {
+			parserCache.Remove(key)
+		}
 	}
 
 	data, err := os.ReadFile(realpath)
@@ -86,6 +96,8 @@ func Parser(filename string, countryCode string) ([]string, []string, error) {
 // submitted code against this set before storing it, so an unknown code never
 // reaches the per-code parser above.
 func CountryCodes(filename string) ([]string, error) {
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
 	realpath, info, err := assetInfo(filename)
 	if err != nil {
 		return nil, err
