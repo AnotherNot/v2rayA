@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,9 +44,9 @@ func TestHttpSpeed(ctx context.Context, which []*configure.Which, timeout time.D
 	if err := ValidateNodeProbe("proxy", testURL); err != nil {
 		return nil, err
 	}
-	u, err := url.Parse(testURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return nil, common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL %q must be an HTTP or HTTPS URL with a host", testURL), map[string]interface{}{"testUrl": testURL})
+	u, err := parseNodeProbeURL(testURL)
+	if err != nil {
+		return nil, err
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -215,7 +213,7 @@ func httpSpeed(ctx context.Context, which *configure.Which, port string, timeout
 	defer c.CloseIdleConnections()
 	c.Timeout = timeout
 	t := time.Now()
-	req, err := http.NewRequestWithContext(ctx, "GET", testURL, nil)
+	req, err := newProbeRequest(ctx, testURL)
 	if err != nil {
 		which.Speed = "SYSTEM ERROR"
 		return

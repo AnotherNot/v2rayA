@@ -22,12 +22,12 @@ import (
 )
 
 func TestNodeProbeValidation(t *testing.T) {
-	for _, target := range []string{"", "https://example.com/generate_204", "http://127.0.0.1:8080/check?q=1"} {
+	for _, target := range []string{"", "https://example.com/generate_204", "http://127.0.0.1:8080/check?q=1", "https://[2001:db8::1]:443/probe", "https://example.com?token=abc"} {
 		if err := ValidateNodeProbe("proxy", target); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, target := range []string{"%", "file:///tmp/test", "https:///path", "https://user:pass@example.com", "//example.com"} {
+	for _, target := range []string{"%", "file:///tmp/test", "https:///path", "https://user:pass@example.com", "//example.com", "https://example.com/\n", "http://exa mple.com/"} {
 		if err := ValidateNodeProbe("proxy", target); err == nil {
 			t.Errorf("accepted %q", target)
 		}

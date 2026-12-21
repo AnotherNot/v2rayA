@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -111,9 +110,9 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 		return nil, err
 	}
 	if customTestUrl != "" {
-		testURL, err := url.Parse(customTestUrl)
-		if err != nil || (testURL.Scheme != "http" && testURL.Scheme != "https") || testURL.Hostname() == "" {
-			return nil, common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL %q must be an HTTP or HTTPS URL with a host", customTestUrl), map[string]interface{}{"testUrl": customTestUrl})
+		testURL, err := parseNodeProbeURL(customTestUrl)
+		if err != nil {
+			return nil, err
 		}
 		checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -289,7 +288,7 @@ func httpLatency(ctx context.Context, which *configure.Which, port string, timeo
 	if len(customTestUrl) != 0 {
 		testUrl = customTestUrl
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", testUrl, nil)
+	req, err := newProbeRequest(ctx, testUrl)
 	if err != nil {
 		which.Latency = "SYSTEM ERROR"
 		return

@@ -235,6 +235,12 @@ func resolveSubscriptionWithContext(ctx context.Context, source string, client *
 		}
 	}()
 
+	if !httpURLPattern.MatchString(source) {
+		return nil, meta, fmt.Errorf("subscription URL must be an HTTP or HTTPS URL")
+	}
+	if u, err := url.Parse(source); err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) || u.Hostname() == "" {
+		return nil, meta, fmt.Errorf("subscription URL must be an HTTP or HTTPS URL with a host")
+	}
 	c := *client
 	if c.Timeout < 30*time.Second {
 		c.Timeout = 30 * time.Second

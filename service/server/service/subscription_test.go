@@ -42,6 +42,14 @@ func TestSubscriptionBodyOverLimitIsRejected(t *testing.T) {
 	}
 }
 
+func TestResolveSubscriptionRejectsInvalidURLs(t *testing.T) {
+	for _, source := range []string{"", "ftp://example.com/sub", "https:///path", "https://example.com/sub\n"} {
+		if _, _, err := ResolveSubscriptionWithClient(source, &http.Client{}); err == nil {
+			t.Errorf("accepted subscription URL %q", source)
+		}
+	}
+}
+
 func TestSubscriptionFetchErrorRedactsAddress(t *testing.T) {
 	const token = "subscription-token-value"
 	const source = "https://provider.test/sub?token=" + token

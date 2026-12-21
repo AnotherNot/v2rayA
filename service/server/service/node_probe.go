@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -15,6 +16,18 @@ import (
 	"github.com/v2rayA/v2rayA/kernel/v2ray/where"
 )
 
+func invalidNodeProbeURL(target string) error {
+	return common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL must be an HTTP(S) URL without credentials"), map[string]interface{}{"testUrl": target})
+}
+
+func parseNodeProbeURL(target string) (*url.URL, error) {
+	u, err := url.Parse(target)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return nil, invalidNodeProbeURL(target)
+	}
+	return u, nil
+}
+
 func ValidateNodeProbe(mode, target string) error {
 	if mode != "" && mode != "proxy" {
 		return common.Coded("BAD_REQUEST", fmt.Errorf("unknown node check mode %q", mode), nil)
@@ -22,11 +35,24 @@ func ValidateNodeProbe(mode, target string) error {
 	if target == "" {
 		return nil
 	}
-	u, err := url.Parse(target)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
-		return common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL must be an HTTP(S) URL without credentials"), map[string]interface{}{"testUrl": target})
+	if !httpURLPattern.MatchString(target) {
+		return invalidNodeProbeURL(target)
 	}
-	return nil
+	_, err := parseNodeProbeURL(target)
+	return err
+}
+
+// newProbeRequest builds the GET used by node checks. The format check is
+// repeated at the request site so the guard remains visible where the URL is
+// used; netguard still checks the resolved host before dialing.
+func newProbeRequest(ctx context.Context, target string) (*http.Request, error) {
+	if !httpURLPattern.MatchString(target) {
+		return nil, invalidNodeProbeURL(target)
+	}
+	if _, err := parseNodeProbeURL(target); err != nil {
+		return nil, err
+	}
+	return http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 }
 
 // Keep probe configuration and lifetime independent of the running service core.
