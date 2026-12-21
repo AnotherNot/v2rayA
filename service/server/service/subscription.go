@@ -18,6 +18,8 @@ import (
 	jsoniter "github.com/json-iterator/go"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/common/httpClient"
+	"github.com/v2rayA/v2rayA/common/netguard"
+	"github.com/v2rayA/v2rayA/common/redact"
 	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
@@ -224,6 +226,7 @@ func resolveSubscriptionWithContext(ctx context.Context, source string, client *
 		if err != nil {
 			var coded *common.CodedError
 			if !errors.As(err, &coded) {
+				err = redact.Error(err)
 				err = common.Coded("SUBSCRIPTION_FETCH_FAILED", err, map[string]interface{}{
 					"host":   subscriptionHost(source),
 					"detail": err.Error(),
@@ -242,9 +245,9 @@ func resolveSubscriptionWithContext(ctx context.Context, source string, client *
 		return nil, meta, err
 	}
 	req.Header.Set("User-Agent", fmt.Sprintf("v2rayA/%s WebRequestHelper", conf.Version))
-	res, err := c.Do(req)
+	res, err := netguard.WrapClient(&c).Do(req)
 	if err != nil {
-		return nil, meta, err
+		return nil, meta, redact.Error(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 400 {

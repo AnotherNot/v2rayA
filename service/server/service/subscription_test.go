@@ -3,13 +3,18 @@ package service
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/v2rayA/v2rayA/common"
+	"github.com/v2rayA/v2rayA/common/netguard"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/touch"
 )
@@ -34,6 +39,47 @@ func TestSubscriptionBodyOverLimitIsRejected(t *testing.T) {
 	})}
 	if _, _, err := ResolveSubscriptionWithClient("https://example.test/subscription", client); err == nil || !strings.Contains(err.Error(), "32 MiB") {
 		t.Fatalf("error = %v, want size limit", err)
+	}
+}
+
+func TestSubscriptionFetchErrorRedactsAddress(t *testing.T) {
+	const token = "subscription-token-value"
+	const source = "https://provider.test/sub?token=" + token
+	client := &http.Client{Transport: updateTransport(func(*http.Request) (*http.Response, error) {
+		return nil, &url.Error{Op: "Get", URL: source, Err: errors.New("connection refused")}
+	})}
+	_, _, err := ResolveSubscriptionWithClient(source, client)
+	if err == nil {
+		t.Fatal("expected a fetch error")
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("error leaks the subscription token: %v", err)
+	}
+	var coded *common.CodedError
+	if !errors.As(err, &coded) || coded.Code != "SUBSCRIPTION_FETCH_FAILED" {
+		t.Fatalf("error = %#v, want SUBSCRIPTION_FETCH_FAILED", err)
+	}
+	if detail, _ := coded.Params["detail"].(string); strings.Contains(detail, token) {
+		t.Fatalf("error detail leaks the subscription token: %q", detail)
+	}
+}
+
+func TestResolveSubscriptionWithClientRefusesPrivateTarget(t *testing.T) {
+	previous := netguard.AllowPrivate()
+	netguard.SetAllowPrivate(false)
+	t.Cleanup(func() { netguard.SetAllowPrivate(previous) })
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		fmt.Fprint(w, base64.StdEncoding.EncodeToString([]byte("http-proxy://127.0.0.1:1234#test")))
+	}))
+	defer server.Close()
+	_, _, err := ResolveSubscriptionWithClient(server.URL+"/sub", server.Client())
+	if !errors.Is(err, netguard.ErrPrivateAddress) {
+		t.Fatalf("error = %v, want ErrPrivateAddress", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("the private server received %d requests, want 0", hits.Load())
 	}
 }
 
