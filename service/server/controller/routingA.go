@@ -2,7 +2,6 @@ package controller
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -33,16 +32,11 @@ func PutRoutingA(ctx *gin.Context) {
 		common.ResponseError(ctx, badRequest("routingA", "request body must be {\"routingA\": string}"))
 		return
 	}
-	// remove hardcode replacement and try parsing
-	lines := strings.Split(data.RoutingA, "\n")
-	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
-	for i := range lines {
-		hardcodes := hardcodeReplacement.FindAllString(lines[i], -1)
-		for _, hardcode := range hardcodes {
-			lines[i] = strings.Replace(lines[i], hardcode, "", 1)
-		}
-	}
-	_, err = RoutingA.Parse(strings.Join(lines, "\n"))
+	// Expand $$NAME$$ the same way the config generator does before checking
+	// syntax, geo tags and outbound references.
+	expandedRoutingA := v2ray.ExpandRoutingAEnv(data.RoutingA)
+	lines := strings.Split(expandedRoutingA, "\n")
+	_, err = RoutingA.Parse(expandedRoutingA)
 	if err != nil {
 		common.ResponseError(ctx, logError(fmt.Errorf("invalid RoutingA rules: %w", err)))
 		return
@@ -70,7 +64,7 @@ func PutRoutingA(ctx *gin.Context) {
 
 	// A rule naming an outbound the generated config cannot resolve makes the
 	// next start fail, so reject it here even while the core is stopped.
-	if err = v2ray.ValidateRoutingAReferences(data.RoutingA); err != nil {
+	if err = v2ray.ValidateRoutingAReferences(expandedRoutingA); err != nil {
 		common.ResponseError(ctx, logError(err))
 		return
 	}

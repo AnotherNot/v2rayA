@@ -217,3 +217,21 @@ func TestPutRoutingARejectsUnavailableOutboundWhenStopped(t *testing.T) {
 		t.Fatalf("stored rules = %q", got)
 	}
 }
+
+func TestPutRoutingAExpandsEnvBeforeValidation(t *testing.T) {
+	withSetupDatabase(t)
+	if err := configure.AddOutbound("envgrp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := configure.AddConnect(configure.NodeRef{TYPE: configure.ServerType, ID: 1, Outbound: "envgrp"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("V2RAYA_TEST_ROUTINGA_GROUP", "envgrp")
+	recorder := putRoutingA(t, "default: $$V2RAYA_TEST_ROUTINGA_GROUP$$")
+	if code, _ := codeOf(t, recorder); code != common.SUCCESS {
+		t.Fatalf("env-expanded rules were rejected: %s", recorder.Body.String())
+	}
+	if got := configure.GetRoutingA(); got != "default: $$V2RAYA_TEST_ROUTINGA_GROUP$$" {
+		t.Fatalf("stored rules = %q", got)
+	}
+}

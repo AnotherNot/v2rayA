@@ -15,6 +15,13 @@ import (
 
 var routingAHardcodeReplacement = regexp.MustCompile(`\$\$.+?\$\$`)
 
+// ExpandRoutingAEnv substitutes $$NAME$$ placeholders in RoutingA text the same
+// way the config generator does. A missing variable keeps its placeholder so
+// parsing reports the broken rule instead of silently dropping it.
+func ExpandRoutingAEnv(text string) string {
+	return expandRoutingAEnv("RoutingA", text)
+}
+
 // expandRoutingAEnv substitutes $$NAME$$ placeholders the same way the config
 // generator does; a missing variable keeps its placeholder so parsing reports
 // the broken rule instead of silently dropping it.
