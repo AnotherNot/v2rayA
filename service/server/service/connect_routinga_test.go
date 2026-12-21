@@ -79,6 +79,26 @@ func TestDisconnectLastMemberUsedByRoutingA(t *testing.T) {
 	}
 }
 
+func TestAutoSelectRefreshMayEmptyProxyReferencedByRoutingA(t *testing.T) {
+	resetSubscription(t)
+	var previous string
+	configure.GetRoutingARaw(&previous)
+	t.Cleanup(func() { _ = configure.SetRoutingA(&previous) })
+	rules := "default: direct\ndomain(example.com) -> proxy"
+	if err := configure.SetRoutingA(&rules); err != nil {
+		t.Fatal(err)
+	}
+	if err := SelectServersFromSubscription(0, true); err != nil {
+		t.Fatalf("auto-select refresh disconnect: %v", err)
+	}
+	if got := configure.GetConnectedServersByOutbound("proxy"); got != nil && got.Len() != 0 {
+		t.Fatalf("proxy was not cleared for the refresh: %+v", got)
+	}
+	if err := ReplaceOutboundConnections("proxy", nil); err == nil {
+		t.Fatal("public empty replace bypassed the RoutingA guard")
+	}
+}
+
 func TestReplaceOutboundConnectionsRefusesEmptyReferencedGroup(t *testing.T) {
 	const outbound = "guardrep"
 	if err := configure.AddOutbound(outbound); err != nil {

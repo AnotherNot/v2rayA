@@ -556,7 +556,11 @@ func SelectServersFromSubscription(index int, shouldDisconnect bool) error {
 		if !found {
 			return nil
 		}
-		return ReplaceOutboundConnections(outbound, remaining)
+		// Automation clears the auto-selected subscription before storing an
+		// update and repopulates the group immediately afterwards. Allow that
+		// internal refresh to pass even when RoutingA names the proxy group;
+		// the normal ReplaceOutboundConnections caller keeps the guard.
+		return replaceOutboundConnections(outbound, remaining, false)
 	}
 
 	sub := configure.GetSubscription(index)

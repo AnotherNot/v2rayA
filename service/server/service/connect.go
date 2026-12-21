@@ -177,7 +177,11 @@ func Connect(which *configure.NodeRef) (err error) {
 
 // ReplaceOutboundConnections atomically replaces members of one outbound group.
 // It updates v2ray config once after DB changes, and rolls back on failure.
-func ReplaceOutboundConnections(outbound string, touches []configure.NodeRef) (err error) {
+func ReplaceOutboundConnections(outbound string, touches []configure.NodeRef) error {
+	return replaceOutboundConnections(outbound, touches, true)
+}
+
+func replaceOutboundConnections(outbound string, touches []configure.NodeRef, guardEmpty bool) (err error) {
 	log.Trace("ReplaceOutboundConnections: begin")
 	defer log.Trace("ReplaceOutboundConnections: done")
 	defer func() {
@@ -216,7 +220,7 @@ func ReplaceOutboundConnections(outbound string, touches []configure.NodeRef) (e
 		normalized = append(normalized, wt)
 	}
 
-	if len(normalized) == 0 {
+	if guardEmpty && len(normalized) == 0 {
 		if err = CheckOutboundNotUsedByRoutingA(outbound); err != nil {
 			return err
 		}
