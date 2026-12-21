@@ -38,12 +38,18 @@ export interface TouchSubscription {
   id: number;
   _type: TouchType;
   remarks?: string;
+  profileTitle?: string;
   host: string;
   address: string;
   status: string;
   info: string;
   servers: TouchServer[];
   autoSelect: boolean;
+  updateMode?: "disabled" | "on_start" | "at_interval" | "interval_failsafe";
+  updateIntervalMinutes?: number;
+  failureIntervalMinutes?: number;
+  allowDirectRecovery?: boolean;
+  nodeDns?: string;
 }
 
 /** touch.Touch */

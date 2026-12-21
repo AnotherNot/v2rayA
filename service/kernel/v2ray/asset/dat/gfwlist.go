@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -123,12 +124,17 @@ func IsGFWListUpdate() (update bool, remoteTime time.Time, err error) {
 }
 
 func checkSha256(p string, sha256 string) (bool, string) {
-	if b, err := os.ReadFile(p); err == nil {
-		hash := libSha256.Sum256(b)
-		actual := hex.EncodeToString(hash[:])
-		return actual == sha256, actual
+	f, err := os.Open(p)
+	if err != nil {
+		return false, ""
 	}
-	return false, ""
+	defer f.Close()
+	hash := libSha256.New()
+	if _, err := io.Copy(hash, f); err != nil {
+		return false, ""
+	}
+	actual := hex.EncodeToString(hash.Sum(nil))
+	return actual == sha256, actual
 }
 
 var (

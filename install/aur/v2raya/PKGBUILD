@@ -21,9 +21,9 @@ build() {
     OUTPUT_DIR="$srcdir/v2rayA-$pkgver/service/server/router/web" yarn --ignore-engines build
     export GOPROXY=https://proxy.golang.org,direct
     cd "$srcdir/v2rayA-$pkgver/service"
-    go build -trimpath -ldflags '-X github.com/v2rayA/v2rayA/conf.Version='$pkgver' -s -w' -o v2raya
+    go build -trimpath -ldflags "-X github.com/v2rayA/v2rayA/conf.Version=$pkgver -s -w" -o v2raya
     cd "$srcdir/v2rayA-$pkgver/core"
-    go build -trimpath -ldflags "-X main.Version='$pkgver' -s -w" -o v2raya_core ./main
+    go build -trimpath -ldflags "-X main.Version=$pkgver -s -w" -o v2raya_core ./main
     cd "$srcdir/v2rayA-$pkgver/"
 
     # generate default config

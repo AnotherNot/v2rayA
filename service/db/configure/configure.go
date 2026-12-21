@@ -543,12 +543,10 @@ func AddOutbound(outbound string) (err error) {
 }
 
 func SetOutboundSetting(outbound string, setting OutboundSetting) (err error) {
-	// random spreads connections without probing, so its probe fields may
-	// stay empty; any probing type needs a parseable interval.
-	if setting.Type != Random {
-		if _, err := time.ParseDuration(setting.ProbeInterval); err != nil {
-			return err
-		}
+	// Every strategy now has an observatory observer, so all of them need a
+	// parseable probe interval.
+	if _, err := time.ParseDuration(setting.ProbeInterval); err != nil {
+		return err
 	}
 	return db.Set(fmt.Sprintf("outbound.%v", outbound), "setting", setting)
 }
@@ -558,7 +556,7 @@ func GetOutboundSetting(outbound string) (setting OutboundSetting) {
 	if err != nil {
 		return DefaultOutboundSetting()
 	}
-	return setting
+	return NormalizeOutboundSetting(setting)
 }
 
 func RemoveOutbound(outbound string) (err error) {

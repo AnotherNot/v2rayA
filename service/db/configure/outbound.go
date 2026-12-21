@@ -1,5 +1,11 @@
 package configure
 
+import (
+	"net/url"
+	"strings"
+	"time"
+)
+
 type ObservatoryType string
 
 func (t ObservatoryType) String() string {
@@ -7,13 +13,10 @@ func (t ObservatoryType) String() string {
 }
 
 const (
-	LeastPing ObservatoryType = "leastping"
-	// Random spreads connections across the members without probing them.
-	// The core this fork builds on also knows leastload, but serving it
-	// needs strategy settings this generator does not write; roundrobin
-	// does not exist there at all and fails the core with
-	// "unrecognized balancer type".
-	Random ObservatoryType = "random"
+	LeastPing  ObservatoryType = "leastping"
+	LeastLoad  ObservatoryType = "leastload"
+	RoundRobin ObservatoryType = "roundrobin"
+	Random     ObservatoryType = "random"
 )
 
 type OutboundSetting struct {
@@ -34,4 +37,21 @@ func DefaultOutboundSetting() OutboundSetting {
 		ProbeInterval: DefaultProbeInterval,
 		Type:          ObservatoryType(DefaultOutboundType),
 	}
+}
+
+func validProbeURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https")) && u.Hostname() != ""
+}
+
+// NormalizeOutboundSetting replaces empty or invalid probe fields left in
+// stored settings by older clients with their defaults.
+func NormalizeOutboundSetting(setting OutboundSetting) OutboundSetting {
+	if !validProbeURL(setting.ProbeURL) {
+		setting.ProbeURL = DefaultProbeURL
+	}
+	if interval, err := time.ParseDuration(setting.ProbeInterval); err != nil || interval <= 0 {
+		setting.ProbeInterval = DefaultProbeInterval
+	}
+	return setting
 }

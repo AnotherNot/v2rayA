@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/v2rayA/v2rayA/common"
+	"github.com/v2rayA/v2rayA/common/netguard"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 )
@@ -111,7 +113,7 @@ func TestSpeedProbeFallsBackOn429(t *testing.T) {
 	client := routeToServer(t, srv)
 	client.Timeout = 5 * time.Second
 
-	speed, bytes := speedProbe(client, "", HttpSpeedMaxBytes)
+	speed, bytes := speedProbe(context.Background(), client, "", HttpSpeedMaxBytes)
 	assertMbitRate(t, speed)
 	if bytes != HttpSpeedFallbackBytes {
 		t.Fatalf("counted bytes = %d, want %d", bytes, int64(HttpSpeedFallbackBytes))
@@ -144,7 +146,7 @@ func TestSpeedProbeReturnsHTTP429AfterFailedFallback(t *testing.T) {
 	client := routeToServer(t, srv)
 	client.Timeout = 5 * time.Second
 
-	speed, bytes := speedProbe(client, "", HttpSpeedMaxBytes)
+	speed, bytes := speedProbe(context.Background(), client, "", HttpSpeedMaxBytes)
 	if speed != "HTTP 429" {
 		t.Fatalf("speed = %q, want HTTP 429", speed)
 	}
@@ -174,7 +176,7 @@ func TestSpeedProbeDoesNotRetry429AtFallbackSize(t *testing.T) {
 	client := routeToServer(t, srv)
 	client.Timeout = 5 * time.Second
 
-	speed, _ := speedProbe(client, "", HttpSpeedFallbackBytes)
+	speed, _ := speedProbe(context.Background(), client, "", HttpSpeedFallbackBytes)
 	if speed != "HTTP 429" {
 		t.Fatalf("speed = %q, want HTTP 429", speed)
 	}
@@ -201,7 +203,7 @@ func TestSpeedProbeReturnsHTTPStatusOn500(t *testing.T) {
 	client := routeToServer(t, srv)
 	client.Timeout = 5 * time.Second
 
-	speed, bytes := speedProbe(client, "", HttpSpeedMaxBytes)
+	speed, bytes := speedProbe(context.Background(), client, "", HttpSpeedMaxBytes)
 	if speed != "HTTP 500" {
 		t.Fatalf("speed = %q, want HTTP 500", speed)
 	}
@@ -232,7 +234,7 @@ func TestSpeedProbeKeepsCustomTestURL(t *testing.T) {
 	client := srv.Client()
 	client.Timeout = 5 * time.Second
 
-	speed, bytes := speedProbe(client, srv.URL+wantURI, HttpSpeedMaxBytes)
+	speed, bytes := speedProbe(context.Background(), client, srv.URL+wantURI, HttpSpeedMaxBytes)
 	if speed != "HTTP 429" {
 		t.Fatalf("speed = %q, want HTTP 429", speed)
 	}
@@ -269,7 +271,7 @@ func TestSpeedProbeDefaultURLUsesMaxBytes(t *testing.T) {
 			client := routeToServer(t, srv)
 			client.Timeout = 5 * time.Second
 
-			speed, bytes := speedProbe(client, "", tc.maxBytes)
+			speed, bytes := speedProbe(context.Background(), client, "", tc.maxBytes)
 			assertMbitRate(t, speed)
 			if got := <-requested; got != tc.wantBytes {
 				t.Fatalf("requested bytes = %q, want %q", got, tc.wantBytes)
@@ -295,7 +297,7 @@ func TestSpeedProbeLimitsReadToMaxBytes(t *testing.T) {
 	client := srv.Client()
 	client.Timeout = 5 * time.Second
 
-	speed, bytes := speedProbe(client, srv.URL+"/file", maxBytes)
+	speed, bytes := speedProbe(context.Background(), client, srv.URL+"/file", maxBytes)
 	assertMbitRate(t, speed)
 	if bytes != maxBytes {
 		t.Fatalf("counted bytes = %d, want %d", bytes, maxBytes)
@@ -349,7 +351,7 @@ func TestSpeedProbeErrorTokens(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			speed, bytes := speedProbe(tc.client, tc.testURL, HttpSpeedMaxBytes)
+			speed, bytes := speedProbe(context.Background(), tc.client, tc.testURL, HttpSpeedMaxBytes)
 			if speed != tc.want {
 				t.Fatalf("speed = %q, want %q", speed, tc.want)
 			}
@@ -365,7 +367,7 @@ func TestSpeedProbeErrorTokens(t *testing.T) {
 
 func TestHttpSpeedRejectsInvalidTestURLBeforeStartingCore(t *testing.T) {
 	wasRunning := v2ray.ProcessManager.Running()
-	_, err := TestHttpSpeed(nil, time.Second, 1, "%", 0)
+	_, err := TestHttpSpeed(context.Background(), nil, time.Second, 1, "%", 0)
 	var coded *common.CodedError
 	if !errors.As(err, &coded) || coded.Code != "INVALID_TEST_URL" {
 		t.Fatalf("error = %v, want INVALID_TEST_URL", err)
@@ -377,7 +379,7 @@ func TestHttpSpeedRejectsInvalidTestURLBeforeStartingCore(t *testing.T) {
 
 func TestHttpSpeedDropsSubscriptions(t *testing.T) {
 	input := []*configure.Which{{NodeRef: configure.NodeRef{TYPE: configure.SubscriptionType, ID: 1}}}
-	got, err := TestHttpSpeed(input, time.Second, 1, "", 0)
+	got, err := TestHttpSpeed(context.Background(), input, time.Second, 1, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,5 +388,29 @@ func TestHttpSpeedDropsSubscriptions(t *testing.T) {
 	}
 	if input[0].Speed != "" {
 		t.Fatalf("subscription was probed: %q", input[0].Speed)
+	}
+}
+
+func TestHttpSpeedRejectsUnsafeTestURLs(t *testing.T) {
+	previous := netguard.AllowPrivate()
+	netguard.SetAllowPrivate(false)
+	t.Cleanup(func() { netguard.SetAllowPrivate(previous) })
+	ctx := context.Background()
+	for _, raw := range []string{
+		"ftp://example.com/file",
+		"https://user:pass@example.com/",
+		"http://127.0.0.1:1/",
+	} {
+		if _, err := TestHttpSpeed(ctx, nil, time.Second, 1, raw, 1024); err == nil {
+			t.Errorf("TestHttpSpeed accepted %q", raw)
+		}
+	}
+}
+
+func TestHttpSpeedHonorsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := TestHttpSpeed(ctx, nil, time.Second, 1, "https://1.1.1.1/", 1024); !errors.Is(err, context.Canceled) {
+		t.Fatalf("TestHttpSpeed error = %v, want context.Canceled", err)
 	}
 }

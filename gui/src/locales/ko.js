@@ -1,4 +1,15 @@
 export default {
+  nodeProbe: {
+    mode: "노드 검사 모드",
+    server: "서버 연결",
+    proxy: "프록시 경유",
+    url: "검사 URL",
+    title: "노드 검사",
+    hint: "대시보드와 노드 목록에 적용됩니다. 서버 연결은 서버 접속을 확인하고, 프록시 경유는 각 노드를 통해 웹사이트를 요청합니다.",
+    urlHint:
+      "비워 두면 https://gstatic.com/generate_204를 사용합니다. 요청 실패는 대상 웹사이트의 문제일 수도 있습니다.",
+    invalidUrl: "인증 정보가 없는 HTTP(S) URL을 입력하세요.",
+  },
   onboarding: {
     title: "사용 안내",
     importTitle: "노드 가져오기",
@@ -36,10 +47,17 @@ export default {
     sources: { all: "전체", local: "로컬" },
     membersOnly: "구성원만",
     source: "출처",
+    sort: "정렬",
+    sorts: {
+      none: "기본",
+      asc: "지연 시간 낮은 순",
+      desc: "지연 시간 높은 순",
+    },
     inUse: "사용 중",
     addToGroup: "프록시 그룹에 추가",
     removeFromGroup: "프록시 그룹에서 제거",
     selectAll: "전체 선택",
+    selectFailed: "실패한 노드 선택",
     autoUpdate: "자동 업데이트",
     noSubscriptions: "아직 구독이 없습니다",
     noSubscriptionsHint:
@@ -62,7 +80,7 @@ export default {
     proxyGroupHelp:
       "{proxy} 그룹은 RoutingA에서 {defaultRule}에 해당합니다. 그룹 이름은 대소문자를 구분하며 저장된 그대로 표시됩니다. 메뉴는 표시하고 편집할 그룹만 바꾸며, 트래픽 경로는 분할 모드와 RoutingA가 결정합니다.",
     editGroup: "노드 추가/삭제",
-    autoFastest: "자동 (최저 지연 시간)",
+    autoFastest: "자동 (그룹 전략)",
     emptyGroup: "이 그룹에 노드가 없습니다",
     updateAll: "모두 업데이트",
     updatedAt: "업데이트: {time}",
@@ -127,11 +145,43 @@ export default {
     saveFailed: "서버 저장 실패: {message}",
   },
   subscription: {
+    updateMode: "구독 자동 업데이트",
+    updateModes: {
+      disabled: "사용 안 함",
+      onStart: "서비스 시작 시",
+      interval: "주기적으로",
+      intervalFailsafe: "주기적 업데이트 및 장애 복구",
+    },
+    updateModeHelp: {
+      disabled: "수동으로 업데이트할 때만 구독이 변경됩니다.",
+      onStart:
+        "v2rayA가 시작될 때마다 한 번, 주소나 업데이트 정책을 변경하면 즉시 한 번 업데이트합니다.",
+      interval: "시작할 때 한 번 업데이트한 뒤 설정된 주기로 업데이트합니다.",
+      intervalFailsafe:
+        "시작 시와 정기 주기에 업데이트합니다. 구독의 모든 서버가 사용할 수 없으면 하나가 복구될 때까지 장애 주기로 다시 시도합니다.",
+    },
+    allowDirectRecovery: "장애 복구 중 구독 다운로드 경로 규칙 무시",
+    recoveryRouteHelp:
+      "설정된 프록시를 통한 복구가 실패하면 직접 다운로드를 허용합니다. 수동 및 정기 업데이트 경로는 유지됩니다. 직접 시도는 기록되며 네트워크에 구독 서비스 주소가 노출됩니다.",
+    updateIntervalMinutes: "정기 간격 (분)",
+    regularHelp: "필수입니다. 1 이상의 정수(분)를 입력하세요.",
+    failureIntervalMinutes: "실패 재시도 (분)",
+    failureHelp:
+      "필수, 최소 1분. 모든 서버가 불가능할 때 갱신하며 하나가 복구되면 재시도를 중지합니다.",
+    intervalInvalid: "{minimum}부터 525600까지의 정수를 입력하세요.",
+    coreStoppedDirect:
+      "코어가 중지되었습니다. 프록시를 거치지 않고 업데이트하시겠습니까?",
+    coreStoppedDirectAll:
+      "코어가 중지되었습니다. 모든 구독을 프록시를 거치지 않고 업데이트하시겠습니까?",
+
+    nodeDns: "노드 DNS",
+    nodeDnsHint:
+      "auto는 기존 순서를 유지합니다. 또는 순수 IP 기반 UDP, TCP, TLS, HTTPS DNS를 입력하세요. DNS 하이재킹이 켜져 있을 때만 적용됩니다. DoH에는 https://1.1.1.1/dns-query처럼 경로가 포함된 URL이 필요합니다. 지연 시간 테스트와 구독 다운로드에는 영향이 없습니다.",
     settingsTitle: "구독 업데이트",
     remarks: "별칭",
     numberServers: "서버 수",
     subscription: "구독",
-    autoSelect: "구독이 자동 업데이트된 후 구독의 새 서버에 자동으로 연결",
+    autoSelect: "구독 자동 업데이트 후 새 서버에 자동으로 연결",
     autoSelectLabel: "자동 선택",
     updated: "구독 업데이트됨",
     saved: "구독 저장됨",
@@ -532,6 +582,7 @@ export default {
       kzIps: "카자흐스탄 IP 직접 연결",
       irPreset: "이란 사이트 직접 연결",
       trIps: "튀르키예 IP 직접 연결",
+      iran: "이란 사이트는 직접 연결, 나머지는 프록시",
       ads: "광고 도메인 차단",
       streaming:
         "스트리밍은 프록시 (Netflix, Disney, HBO, Prime Video, YouTube, Spotify, TikTok)",
@@ -673,9 +724,12 @@ export default {
     settingSaveFailed: "프록시 그룹 설정 저장 실패: {message}",
     probeUrl: "탐색 URL",
     probeInterval: "탐색 간격",
-    probeUnused:
-      "무작위 모드는 탐색 없이 연결마다 분산합니다. 이 필드는 무시됩니다.",
     type: "유형",
+    strategies: {
+      leastLoad: "최소 부하",
+      roundRobin: "순차 선택",
+      random: "무작위 선택",
+    },
   },
   proxyGroup: {
     searchNodes: "노드 검색...",
@@ -822,6 +876,10 @@ export default {
       "지원되지 않는 암호화 방식: {cipher}. aes-128-gcm, aes-256-gcm, chacha20-ietf-poly1305 또는 2022-blake3 방식을 사용하세요",
     LINK_MALFORMED: "잘못된 {protocol} 링크: {detail}",
     SUBSCRIPTION_FETCH_FAILED: "{host}에서 구독 가져오기 실패: {detail}",
+    NODE_DNS_INVALID:
+      "이 서비스의 DNS 리스너를 가리키지 않는 순수 IP 기반 UDP, TCP, TLS, HTTPS DNS 주소를 사용하세요.",
+    NODE_DNS_CONFLICT:
+      "연결된 구독에서 노드 도메인 {domain}에 서로 다른 DNS를 사용합니다. 공유 도메인에는 같은 주소를 선택하세요.",
     SUBSCRIPTION_EMPTY: "구독에 서버 없음.",
     SUBSCRIPTION_NOT_FOUND: "구독 #{id} 없음. 페이지를 새로 고치세요.",
     SERVER_NOT_FOUND:
