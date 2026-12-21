@@ -2,7 +2,8 @@ package controller
 
 import (
 	"context"
-	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -117,12 +118,12 @@ func GetHttpSpeed(ctx *gin.Context) {
 	}
 	maxBytes := int64(service.HttpSpeedMaxBytes)
 	if raw := ctx.Query("maxMB"); raw != "" {
-		var mb int64
-		if _, err := fmt.Sscanf(raw, "%d", &mb); err != nil || mb <= 0 || mb > 100 {
+		mb, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil || mb <= 0 || mb > 100 {
 			common.ResponseError(ctx, badRequest("maxMB", "query parameter \"maxMB\" must be 1-100"))
 			return
 		}
-		maxBytes = mb << 20
+		maxBytes = int64(mb) << 20
 	}
 
 	request := ctx.Request.Context()
