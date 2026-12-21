@@ -203,6 +203,14 @@ const openInbounds = () => open(CustomInboundDialog, {}, { width: 640 });
 const openAbout = () => open(AboutDialog, {}, { width: 840 });
 
 async function save() {
+  form.nodeProbeUrl = form.nodeProbeUrl.trim();
+  if (form.nodeProbeMode !== "proxy") {
+    const probeError = probeURLRule(form.nodeProbeUrl);
+    if (probeError !== true) {
+      notify.warning(probeError);
+      return;
+    }
+  }
   const check = await formRef.value?.validate();
   if (check && !check.valid) return;
   saving.value = true;

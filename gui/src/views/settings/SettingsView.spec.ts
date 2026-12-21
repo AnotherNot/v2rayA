@@ -184,6 +184,34 @@ describe("settings list", () => {
     );
   });
 
+  test("trims the probe URL and validates it when the field is hidden", async () => {
+    await mountPage();
+    await choose("Node check mode", "Through proxy");
+    await wrapper
+      .get('input[aria-label="Test URL"]')
+      .setValue("  https://example.com/probe  ");
+    await choose("Node check mode", "To server");
+    await wrapper.get('button[type="submit"]').trigger("click");
+    await flushPromises();
+    expect(putSetting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nodeProbeMode: "",
+        nodeProbeUrl: "https://example.com/probe",
+      }),
+      expect.anything(),
+    );
+
+    vi.mocked(putSetting).mockClear();
+    await choose("Node check mode", "Through proxy");
+    await wrapper
+      .get('input[aria-label="Test URL"]')
+      .setValue("file:///tmp/test");
+    await choose("Node check mode", "To server");
+    await wrapper.get('button[type="submit"]').trigger("click");
+    await flushPromises();
+    expect(putSetting).not.toHaveBeenCalled();
+  });
+
   test("shows dependent rows and blocks saving invalid intervals", async () => {
     await mountPage();
     await choose("Sniffing", "Off");
