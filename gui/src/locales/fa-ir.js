@@ -708,8 +708,6 @@ export default {
     settingSaveFailed: "ذخیره تنظیمات گروه پروکسی ناموفق بود: {message}",
     probeUrl: "نشانی آزمون",
     probeInterval: "فاصله آزمون",
-    probeUnused:
-      "حالت تصادفی بدون آزمون و به‌ازای هر اتصال پخش می‌کند؛ این فیلدها نادیده گرفته می‌شوند.",
     type: "نوع",
     strategies: {
       leastLoad: "کمترین بار",

@@ -2,14 +2,12 @@ package v2ray
 
 import (
 	"net"
-	"net/url"
 	"time"
 
 	"github.com/go-leo/slicex"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/coreObj"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/where"
-	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
 func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
@@ -42,12 +40,9 @@ func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
 				continue
 			}
 
-			strategy := serverData.OutboundName2Setting[outbound].Type
-			interval, err := time.ParseDuration(serverData.OutboundName2Setting[outbound].ProbeInterval)
-			if err != nil {
-				log.Warn("observatory: %v", err)
-				interval = 10 * time.Second
-			}
+			setting := configure.NormalizeOutboundSetting(serverData.OutboundName2Setting[outbound])
+			strategy := setting.Type
+			interval, _ := time.ParseDuration(setting.ProbeInterval)
 			var selector []string
 
 			for _, vi := range serverData.OutboundName2ServerObjs[outbound] {
@@ -68,12 +63,6 @@ func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
 				},
 			})
 
-			probeUrl := serverData.OutboundName2Setting[outbound].ProbeURL
-			if _, err := url.Parse(probeUrl); err != nil {
-				log.Warn("observatory: %v", err)
-				probeUrl = "https://gstatic.com/generate_204"
-			}
-
 			// An explicit fallback enables health filtering for random and round-robin.
 			if t.MultiObservatory == nil {
 				t.MultiObservatory = &coreObj.MultiObservatory{}
@@ -82,7 +71,7 @@ func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
 				Tag: outbound,
 				Settings: coreObj.Observatory{
 					SubjectSelector: selector,
-					ProbeURL:        probeUrl,
+					ProbeURL:        setting.ProbeURL,
 					ProbeInterval:   interval.String(),
 				},
 			})

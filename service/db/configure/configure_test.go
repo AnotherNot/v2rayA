@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/v2rayA/v2rayA/conf"
+	"github.com/v2rayA/v2rayA/db"
 )
 
 func TestMain(m *testing.M) {
@@ -27,20 +28,38 @@ func TestGetLenSubscriptionServersPanicsOnMissingSubscription(t *testing.T) {
 	GetLenSubscriptionServers(-1)
 }
 
-func TestSetOutboundSettingSkipsProbeValidationForRandom(t *testing.T) {
+func TestSetOutboundSettingRequiresProbeIntervalForRandom(t *testing.T) {
 	const outbound = "probe-validation-test"
 	if err := AddOutbound(outbound); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = RemoveOutbound(outbound) })
-	if err := SetOutboundSetting(outbound, OutboundSetting{Type: Random}); err != nil {
-		t.Fatalf("random with empty probe fields was rejected: %v", err)
+	if err := SetOutboundSetting(outbound, OutboundSetting{Type: Random}); err == nil {
+		t.Fatal("random with an empty probe interval was accepted")
 	}
 	if err := SetOutboundSetting(outbound, OutboundSetting{Type: LeastPing}); err == nil {
 		t.Fatal("leastping with an empty probe interval was accepted")
 	}
+	randomDefaults := DefaultOutboundSetting()
+	randomDefaults.Type = Random
+	if err := SetOutboundSetting(outbound, randomDefaults); err != nil {
+		t.Fatalf("random with default probe fields was rejected: %v", err)
+	}
 	if err := SetOutboundSetting(outbound, DefaultOutboundSetting()); err != nil {
 		t.Fatalf("default leastping setting was rejected: %v", err)
+	}
+}
+
+func TestGetOutboundSettingFillsMissingProbeFields(t *testing.T) {
+	const outbound = "probe-migration-test"
+	if err := db.Set("outbound."+outbound, "setting", OutboundSetting{Type: Random}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = RemoveOutbound(outbound) })
+	want := DefaultOutboundSetting()
+	want.Type = Random
+	if got := GetOutboundSetting(outbound); got != want {
+		t.Fatalf("setting = %+v, want %+v", got, want)
 	}
 }
 

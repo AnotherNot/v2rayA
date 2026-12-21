@@ -1,5 +1,11 @@
 package configure
 
+import (
+	"net/url"
+	"strings"
+	"time"
+)
+
 type ObservatoryType string
 
 func (t ObservatoryType) String() string {
@@ -31,4 +37,21 @@ func DefaultOutboundSetting() OutboundSetting {
 		ProbeInterval: DefaultProbeInterval,
 		Type:          ObservatoryType(DefaultOutboundType),
 	}
+}
+
+func validProbeURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https")) && u.Hostname() != ""
+}
+
+// NormalizeOutboundSetting replaces empty or invalid probe fields left in
+// stored settings by older clients with their defaults.
+func NormalizeOutboundSetting(setting OutboundSetting) OutboundSetting {
+	if !validProbeURL(setting.ProbeURL) {
+		setting.ProbeURL = DefaultProbeURL
+	}
+	if interval, err := time.ParseDuration(setting.ProbeInterval); err != nil || interval <= 0 {
+		setting.ProbeInterval = DefaultProbeInterval
+	}
+	return setting
 }

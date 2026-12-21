@@ -691,7 +691,6 @@ export default {
     settingSaveFailed: "无法保存代理分组设置：{message}",
     probeUrl: "探测 URL",
     probeInterval: "探测间隔",
-    probeUnused: "随机模式不探测，按连接分配；这些字段会被忽略。",
     type: "类型",
     strategies: {
       leastLoad: "最低负载",

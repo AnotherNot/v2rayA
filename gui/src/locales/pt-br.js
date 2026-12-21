@@ -724,8 +724,6 @@ export default {
       "Falha ao salvar as configurações do grupo de proxy: {message}",
     probeUrl: "URL de sondagem",
     probeInterval: "Intervalo de sondagem",
-    probeUnused:
-      "O modo aleatório distribui por conexão sem sondar; estes campos são ignorados.",
     type: "Tipo",
     strategies: {
       leastLoad: "Menor carga",

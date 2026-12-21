@@ -714,8 +714,6 @@ export default {
     settingSaveFailed: "Failed to save proxy group settings: {message}",
     probeUrl: "Probe URL",
     probeInterval: "Probe Interval",
-    probeUnused:
-      "Random spreads connections without probing; these fields are ignored.",
     type: "Type",
     strategies: {
       leastLoad: "Least load",

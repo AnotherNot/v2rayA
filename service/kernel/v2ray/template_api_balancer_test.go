@@ -2,6 +2,7 @@ package v2ray
 
 import (
 	"testing"
+	"time"
 
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/coreObj"
@@ -20,7 +21,7 @@ func TestRandomGroupGeneratesBalancerWithFallbackObserver(t *testing.T) {
 		OutboundName2Setting: map[string]configure.OutboundSetting{
 			"regional": {
 				ProbeURL:      "",
-				ProbeInterval: "10s",
+				ProbeInterval: "",
 				Type:          configure.Random,
 			},
 		},
@@ -45,6 +46,11 @@ func TestRandomGroupGeneratesBalancerWithFallbackObserver(t *testing.T) {
 		for _, o := range tmpl.MultiObservatory.Observers {
 			if o.Tag == "regional" {
 				found = true
+				interval, err := time.ParseDuration(o.Settings.ProbeInterval)
+				wantInterval, _ := time.ParseDuration(configure.DefaultProbeInterval)
+				if o.Settings.ProbeURL != configure.DefaultProbeURL || err != nil || interval != wantInterval {
+					t.Fatalf("observer settings = %+v, want default probe URL and interval", o.Settings)
+				}
 			}
 		}
 	}

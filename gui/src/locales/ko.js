@@ -705,8 +705,6 @@ export default {
     settingSaveFailed: "프록시 그룹 설정 저장 실패: {message}",
     probeUrl: "탐색 URL",
     probeInterval: "탐색 간격",
-    probeUnused:
-      "무작위 모드는 탐색 없이 연결마다 분산합니다. 이 필드는 무시됩니다.",
     type: "유형",
     strategies: {
       leastLoad: "최소 부하",
