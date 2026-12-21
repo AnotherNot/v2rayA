@@ -228,7 +228,7 @@ onMounted(sync);
                     <v-list-item
                       v-for="g in store.outbounds"
                       :key="g"
-                      :title="g.toUpperCase()"
+                      :title="g"
                       class="ps-8"
                       @click="model.batchMembership(add, g)"
                     />
@@ -280,7 +280,7 @@ onMounted(sync);
                     <v-list-item
                       v-for="g in store.outbounds"
                       :key="g"
-                      :title="g.toUpperCase()"
+                      :title="g"
                       @click="model.batchMembership(add, g)"
                     />
                   </v-list>

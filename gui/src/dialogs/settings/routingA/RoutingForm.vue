@@ -10,7 +10,18 @@ import {
   mdiPencilOutline,
 } from "@mdi/js";
 import { useConfirm, useDialog } from "@/composables";
-import { parse, serialize, type Entry } from "./rules";
+import {
+  isReservedOutboundName,
+  isValidOutboundName,
+} from "@/lib/outboundName";
+import { useAppStore } from "@/stores/app";
+import {
+  outboundIssues,
+  parse,
+  serialize,
+  type Entry,
+  type OutboundIssue,
+} from "./rules";
 import RuleDialog from "./RuleDialog.vue";
 import OutboundDialog from "./OutboundDialog.vue";
 
@@ -20,6 +31,7 @@ const emit = defineEmits<{ "update:modelValue": [text: string] }>();
 const { t } = useI18n();
 const { open } = useDialog();
 const confirm = useConfirm();
+const store = useAppStore();
 const entries = ref<Entry[]>([]);
 watch(
   () => props.modelValue,
@@ -28,20 +40,119 @@ watch(
   },
   { immediate: true },
 );
-const names = computed(() => [
-  "proxy",
-  "direct",
-  "block",
-  ...entries.value.flatMap((entry) =>
-    entry.kind === "outbound" ? [entry.name] : [],
-  ),
-]);
+const customNames = computed(
+  () =>
+    new Set(
+      entries.value.flatMap((entry) =>
+        entry.kind === "outbound" ? [entry.name] : [],
+      ),
+    ),
+);
+const names = computed(() => {
+  const groups = [
+    "proxy",
+    ...store.outbounds.filter((name) => name !== "proxy"),
+  ];
+  return [
+    ...new Set([
+      ...groups,
+      "direct",
+      "block",
+      ...entries.value.flatMap((entry) =>
+        entry.kind === "outbound" ? [entry.name] : [],
+      ),
+    ]),
+  ];
+});
 const defaults = computed(() =>
   entries.value.find((entry) => entry.kind === "default"),
 );
 const fallback = computed(() =>
   defaults.value?.kind === "default" ? defaults.value.outbound : "proxy",
 );
+const connectedCount = (name: string) =>
+  store.connectedServer.filter((which) => (which.outbound || "proxy") === name)
+    .length;
+interface OutboundOption {
+  value: string;
+  title: string;
+  props?: { subtitle?: string; disabled?: boolean };
+}
+function optionFor(name: string): OutboundOption {
+  if (name === "direct" || name === "block")
+    return { value: name, title: name };
+  if (!store.outbounds.includes(name) && customNames.value.has(name))
+    return {
+      value: name,
+      title: name,
+      props: { subtitle: t("routingA.form.customOutbound") },
+    };
+  if (!store.outbounds.includes(name))
+    return {
+      value: name,
+      title: name,
+      props: {
+        disabled: true,
+        subtitle: t("routingA.form.groupMissing", { outbound: name }),
+      },
+    };
+  if (
+    !isValidOutboundName(name) ||
+    (isReservedOutboundName(name) && name !== "proxy")
+  )
+    return {
+      value: name,
+      title: name,
+      props: {
+        disabled: true,
+        subtitle: t("routingA.form.invalidGroupName"),
+      },
+    };
+  const count = connectedCount(name);
+  if (!count)
+    return {
+      value: name,
+      title: name,
+      props: {
+        disabled: true,
+        subtitle: t("routingA.form.noConnectedServers"),
+      },
+    };
+  return {
+    value: name,
+    title: name,
+    props: {
+      subtitle: t("routingA.form.connectedServers", { n: count }),
+    },
+  };
+}
+const defaultItems = computed<OutboundOption[]>(() => {
+  const items = names.value.map(optionFor);
+  if (!items.some((item) => item.value === fallback.value))
+    items.push(optionFor(fallback.value));
+  return items;
+});
+const issues = computed(() =>
+  outboundIssues(entries.value, {
+    outbounds: store.outbounds,
+    connected: store.connectedServer,
+  }),
+);
+const defaultIssue = computed(() =>
+  issues.value.find((issue) => issue.kind === "default"),
+);
+const ruleIssues = computed(() =>
+  issues.value.filter((issue) => issue.kind === "rule"),
+);
+function issueText(issue: OutboundIssue) {
+  const key =
+    issue.reason === "empty"
+      ? "routingA.form.groupEmpty"
+      : issue.reason === "invalid"
+        ? "routingA.form.groupInvalid"
+        : "routingA.form.groupMissing";
+  return t(key, { outbound: issue.outbound });
+}
 const rows = computed(() =>
   entries.value
     .map((entry, index) => ({ entry, index }))
@@ -119,12 +230,33 @@ function outboundColor(outbound: string) {
   <div class="routing-form">
     <v-select
       :model-value="fallback"
-      :items="[...new Set([...names, fallback])]"
+      :items="defaultItems"
       :label="t('routingA.form.default')"
       :disabled="disabled"
       @update:model-value="setDefault"
     />
+    <p
+      v-if="defaultIssue"
+      class="text-warning md3-body-small mb-2"
+      data-testid="routing-default-warning"
+    >
+      {{ issueText(defaultIssue) }}
+    </p>
     <p class="md3-body-small mb-2">{{ t("routingA.form.orderHint") }}</p>
+    <v-alert
+      v-if="ruleIssues.length"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="md3-body-small mb-3"
+      data-testid="routing-rules-warning"
+    >
+      <div>{{ t("routingA.form.invalidRuleOutbounds") }}</div>
+      <div v-for="(issue, index) in ruleIssues" :key="index">
+        {{ issueText(issue) }}
+        <code dir="ltr">{{ issue.text }}</code>
+      </div>
+    </v-alert>
     <v-list bg-color="surface-container-lowest" rounded="lg" class="mb-4">
       <v-list-item
         v-for="({ entry, index }, position) in rows"

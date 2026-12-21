@@ -26,7 +26,7 @@ ip(geoip:private, geoip:cn) -> direct
 
 ## 出口
 
-`proxy`、`direct`、`block` 内置。其他代理分组在有已连接成员后即可按名称作为出口，否则规则无法应用。v2rayA 之外的 SOCKS 或 HTTP 服务器声明一次后像分组一样使用（`ext:` 的文件放在规则数据目录）：
+`proxy`、`direct`、`block` 内置。其他代理分组在有已连接成员后即可按名称作为出口，否则规则无法应用。分组名称区分大小写，并按原样显示；RoutingA 表单会列出所有分组，但没有已连接服务器的分组或不符合命名规则的旧分组无法选择，引用这些分组或不存在的出口的规则也会被拒绝保存。被 `default:` 或规则引用的分组无法删除。v2rayA 之外的 SOCKS 或 HTTP 服务器声明一次后像分组一样使用（`ext:` 的文件放在规则数据目录）：
 
 ```
 outbound: office = socks(address: 192.168.1.10, port: 1080)

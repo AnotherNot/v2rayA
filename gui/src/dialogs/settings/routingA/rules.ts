@@ -1,3 +1,8 @@
+import {
+  isReservedOutboundName,
+  isValidOutboundName,
+} from "@/lib/outboundName";
+
 export interface Condition {
   fn: string;
   args: string[];
@@ -109,4 +114,92 @@ export function serialize(entries: Entry[]): string {
         : formatted;
     })
     .join("\n");
+}
+
+export interface OutboundReference {
+  kind: "default" | "rule";
+  outbound: string;
+  text: string;
+}
+
+/** outboundReferences lists the default and rule outbounds a script references. */
+export function outboundReferences(text: string): OutboundReference[] {
+  const references: OutboundReference[] = [];
+  for (const entry of parse(text)) {
+    if (entry.kind === "default")
+      references.push({
+        kind: "default",
+        outbound: entry.outbound,
+        text: entry.raw?.trim() || `default: ${entry.outbound}`,
+      });
+    else if (entry.kind === "rule")
+      references.push({
+        kind: "rule",
+        outbound: entry.outbound,
+        text: entry.raw?.trim() || format(entry),
+      });
+  }
+  return references;
+}
+
+export type OutboundIssueReason = "empty" | "invalid" | "missing";
+export interface OutboundIssue extends OutboundReference {
+  reason: OutboundIssueReason;
+}
+export interface OutboundContext {
+  outbounds: string[];
+  connected: { outbound?: string }[];
+}
+
+function issueReason(
+  name: string,
+  custom: Set<string>,
+  context: OutboundContext,
+): OutboundIssueReason | null {
+  if (custom.has(name)) return null;
+  if (name === "direct" || name === "block") return null;
+  if (!isValidOutboundName(name)) return "invalid";
+  if (isReservedOutboundName(name) && name !== "proxy") return "invalid";
+  if (!context.outbounds.includes(name)) return "missing";
+  const connected = context.connected.some(
+    (which) => (which.outbound || "proxy") === name,
+  );
+  return connected ? null : "empty";
+}
+
+/** outboundIssues checks the default and rule outbounds against groups and connections. */
+export function outboundIssues(
+  entries: Entry[],
+  context: OutboundContext,
+): OutboundIssue[] {
+  const custom = new Set(
+    entries.flatMap((entry) => (entry.kind === "outbound" ? [entry.name] : [])),
+  );
+  const references = outboundReferences(serialize(entries));
+  const defaultEntry = entries.find((entry) => entry.kind === "default");
+  const referencesWithDefault: OutboundReference[] = [
+    defaultEntry?.kind === "default"
+      ? {
+          kind: "default",
+          outbound: defaultEntry.outbound,
+          text: defaultEntry.raw?.trim() || `default: ${defaultEntry.outbound}`,
+        }
+      : {
+          kind: "default",
+          outbound: "proxy",
+          text: "default: proxy",
+        },
+    ...references.filter((reference) => reference.kind === "rule"),
+  ];
+  return referencesWithDefault.flatMap((reference) => {
+    const reason = issueReason(reference.outbound, custom, context);
+    return reason ? [{ ...reference, reason }] : [];
+  });
+}
+
+export function outboundIssuesForText(
+  text: string,
+  context: OutboundContext,
+): OutboundIssue[] {
+  return outboundIssues(parse(text), context);
 }

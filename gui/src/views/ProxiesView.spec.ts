@@ -193,7 +193,7 @@ describe("unified proxies page", () => {
       ...document.body.querySelectorAll<HTMLElement>(".v-list-subheader"),
     ].map((h) => h.textContent?.trim());
     expect(headings).toEqual(["Add to proxy group", "Remove from proxy group"]);
-    expect(listItem("PROXY")).toBeTruthy();
+    expect(listItem("proxy")).toBeTruthy();
     expect(listItem("Delete")).toBeTruthy();
     expect(listItem("Export to clipboard")).toBeTruthy();
     expect(listItem("Export to TXT file")).toBeTruthy();
@@ -206,7 +206,7 @@ describe("unified proxies page", () => {
       new MouseEvent("click", { bubbles: true }),
     );
     await flushPromises();
-    await listItem("PROXY").dispatchEvent(
+    await listItem("proxy").dispatchEvent(
       new MouseEvent("click", { bubbles: true }),
     );
     await flushPromises();

@@ -46,12 +46,12 @@ async function remove(outbound: string) {
         v-bind="menu"
         :prepend-icon="mdiSitemapOutline"
         :title="t('common.proxyGroups')"
-        :subtitle="store.outboundName.toUpperCase()"
+        :subtitle="store.outboundName"
         rounded="xl"
       />
       <v-tooltip
         v-else-if="variant === 'icon'"
-        :text="`${t('common.proxyGroups')}: ${store.outboundName.toUpperCase()}`"
+        :text="`${t('common.proxyGroups')}: ${store.outboundName}`"
         location="end"
       >
         <template #activator="{ props: tip }">
@@ -72,7 +72,7 @@ async function remove(outbound: string) {
         variant="tonal"
         class="text-none"
       >
-        {{ store.outboundName.toUpperCase() }}
+        {{ store.outboundName }}
       </v-btn>
     </template>
     <v-list density="compact" min-width="240">
@@ -81,7 +81,7 @@ async function remove(outbound: string) {
         v-for="outbound in store.outbounds"
         :key="outbound"
         :active="outbound === store.outboundName"
-        :title="outbound.toUpperCase()"
+        :title="outbound"
         @click="
           store.outboundName = outbound;
           open = false;

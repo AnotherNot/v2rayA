@@ -64,7 +64,7 @@ function pick(action: NodeAction, group?: string) {
         <v-list-item
           v-for="group in groups"
           :key="'add-' + group"
-          :title="group.toUpperCase()"
+          :title="group"
           :active="memberGroups.includes(group)"
           :disabled="memberGroups.includes(group)"
           class="ps-8"
@@ -77,7 +77,7 @@ function pick(action: NodeAction, group?: string) {
           <v-list-item
             v-for="group in memberGroups"
             :key="'remove-' + group"
-            :title="group.toUpperCase()"
+            :title="group"
             class="ps-8"
             @click="pick('removeFromGroup', group)"
           />
@@ -98,7 +98,7 @@ function pick(action: NodeAction, group?: string) {
             <v-list-item
               v-for="group in groups"
               :key="group"
-              :title="group.toUpperCase()"
+              :title="group"
               :active="memberGroups.includes(group)"
               :disabled="memberGroups.includes(group)"
               @click="pick('addToGroup', group)"
@@ -118,7 +118,7 @@ function pick(action: NodeAction, group?: string) {
             <v-list-item
               v-for="group in memberGroups"
               :key="group"
-              :title="group.toUpperCase()"
+              :title="group"
               @click="pick('removeFromGroup', group)"
             />
           </v-list>
