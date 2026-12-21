@@ -39,6 +39,15 @@ func namedTestServer(t *testing.T, port int, name string) serverObj.ServerObj {
 	return s
 }
 
+func accountTestServer(t *testing.T, port int, user, password, name string) serverObj.ServerObj {
+	t.Helper()
+	s, err := ResolveURL(fmt.Sprintf("http-proxy://%s:%s@127.0.0.1:%d#%s", user, password, port, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func resetSubscription(t *testing.T) *configure.SubscriptionRaw {
 	t.Helper()
 	t.Cleanup(func() {
@@ -178,6 +187,66 @@ func TestSubscriptionRemapsOneNodeInMultipleGroups(t *testing.T) {
 				if len(refs) != 1 || refs[0].ID != wantID {
 					t.Fatalf("%s references = %+v, want ID %d", group, refs, wantID)
 				}
+			}
+		})
+	}
+}
+
+func TestSubscriptionFallbackDoesNotTakeExactMatchedAccount(t *testing.T) {
+	for _, aliceConnected := range []bool{true, false} {
+		t.Run(fmt.Sprintf("exactOwnerConnected=%v", aliceConnected), func(t *testing.T) {
+			old := resetSubscription(t)
+			alice := accountTestServer(t, 10001, "alice", "alice-pass", "alice")
+			bob := accountTestServer(t, 10001, "bob", "bob-pass", "bob")
+			old.Servers = []configure.ServerRaw{{ServerObj: alice}, {ServerObj: bob}}
+			if err := configure.SetSubscription(0, old); err != nil {
+				t.Fatal(err)
+			}
+			if err := configure.ClearConnects("proxy"); err != nil {
+				t.Fatal(err)
+			}
+			ids := []int{2}
+			if aliceConnected {
+				ids = []int{1, 2}
+			}
+			for _, id := range ids {
+				if err := configure.AddConnect(configure.NodeRef{TYPE: configure.SubscriptionServerType, Sub: 0, ID: id, Outbound: "proxy"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			replacement := accountTestServer(t, 10001, "alice", "alice-pass", "alice")
+			if err := storeSubscriptionUpdate(0, configure.GetSubscription(0), []serverObj.ServerObj{replacement}, subscriptionMetadata{}, false); err != nil {
+				t.Fatal(err)
+			}
+			sub := configure.GetSubscription(0)
+			refs := configure.GetConnectedServersByOutbound("proxy").Get()
+			wantRefs := 1
+			if aliceConnected {
+				wantRefs = 2
+			}
+			if len(refs) != wantRefs {
+				t.Fatalf("references = %+v, want %d", refs, wantRefs)
+			}
+			gotURLs := make([]string, 0, len(refs))
+			for _, ref := range refs {
+				if ref.TYPE != configure.SubscriptionServerType || ref.ID <= 0 || ref.ID > len(sub.Servers) {
+					t.Fatalf("invalid reference %+v", ref)
+				}
+				gotURLs = append(gotURLs, sub.Servers[ref.ID-1].ServerObj.ExportToURL())
+			}
+			has := func(want string) bool {
+				for _, got := range gotURLs {
+					if got == want {
+						return true
+					}
+				}
+				return false
+			}
+			if !has(bob.ExportToURL()) {
+				t.Fatalf("bob was remapped away from %q: got %v", bob.ExportToURL(), gotURLs)
+			}
+			if aliceConnected && !has(alice.ExportToURL()) {
+				t.Fatalf("alice lost her exact match %q: got %v", alice.ExportToURL(), gotURLs)
 			}
 		})
 	}

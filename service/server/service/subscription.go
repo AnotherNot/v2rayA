@@ -360,19 +360,18 @@ func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []
 	affected := false
 	updated := configure.NewNodeRefs(nil)
 	previousRefs := previous.Get()
-	mappedIDs := map[int]int{}
-	exactMatches := map[int]bool{}
-	fallbackClaims := map[int]int{}
-	for _, ref := range previousRefs {
-		if ref.TYPE != configure.SubscriptionServerType || ref.Sub != index || ref.ID <= 0 || ref.ID > len(old.Servers) {
-			continue
-		}
-		if _, seen := mappedIDs[ref.ID]; seen {
-			continue
-		}
-		mappedIDs[ref.ID], exactMatches[ref.ID] = remapSubscriptionNodeDetailed(old.Servers[ref.ID-1].ServerObj, nodes)
-		if mappedIDs[ref.ID] != 0 && !exactMatches[ref.ID] {
-			fallbackClaims[mappedIDs[ref.ID]]++
+	// Count every old node that maps to a new one, not only connected refs:
+	// an exact match owned by any old account blocks a fallback claim from a
+	// different account on the same endpoint.
+	mappedIDs := make(map[int]int, len(old.Servers))
+	exactMatches := make(map[int]bool, len(old.Servers))
+	claims := map[int]int{}
+	for i := range old.Servers {
+		id := i + 1
+		mapped, exact := remapSubscriptionNodeDetailed(old.Servers[i].ServerObj, nodes)
+		mappedIDs[id], exactMatches[id] = mapped, exact
+		if mapped != 0 {
+			claims[mapped]++
 		}
 	}
 	retainedIDs := map[int]int{}
@@ -384,7 +383,7 @@ func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []
 			}
 			raw := old.Servers[ref.ID-1]
 			copy.ID = mappedIDs[ref.ID]
-			if !exactMatches[ref.ID] && fallbackClaims[copy.ID] > 1 {
+			if !exactMatches[ref.ID] && claims[copy.ID] > 1 {
 				copy.ID = 0
 			}
 			if copy.ID == 0 {
