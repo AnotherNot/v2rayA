@@ -28,7 +28,7 @@ func TestGetLenSubscriptionServersPanicsOnMissingSubscription(t *testing.T) {
 }
 
 func TestSetOutboundSettingSkipsProbeValidationForRandom(t *testing.T) {
-	const outbound = "probe-validation-test"
+	const outbound = "probeVal"
 	if err := AddOutbound(outbound); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestSaveSpeedsStoresThroughputWithoutTouchingLatency(t *testing.T) {
 }
 
 func TestSetSubscriptionAndConnectsRollsBackConnections(t *testing.T) {
-	const outbound = "transaction-test"
+	const outbound = "txntest"
 	if err := AddOutbound(outbound); err != nil {
 		t.Fatal(err)
 	}

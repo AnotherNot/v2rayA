@@ -3,8 +3,6 @@ package v2ray
 import (
 	"fmt"
 	"net"
-	"os"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -186,22 +184,7 @@ func parseRoutingA(t *Template, routingInboundTags []string) error {
 	if src.DomainStrategy != "" {
 		t.Routing.DomainStrategy = src.DomainStrategy
 	}
-	lines := strings.Split(configure.GetRoutingA(), "\n")
-	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
-	for i := range lines {
-		hardcodes := hardcodeReplacement.FindAllString(lines[i], -1)
-		for _, hardcode := range hardcodes {
-			env := strings.TrimSuffix(strings.TrimPrefix(hardcode, "$$"), "$$")
-			val, ok := os.LookupEnv(env)
-			if !ok {
-				log.Error("RoutingA: Environment variable \"%v\" is not found", env)
-			} else {
-				log.Info("RoutingA: Environment variable %v=%v", env, strconv.Quote(val))
-			}
-			lines[i] = strings.Replace(lines[i], hardcode, val, 1)
-		}
-	}
-	rules, err := RoutingA.Parse(strings.Join(lines, "\n"))
+	rules, err := RoutingA.Parse(expandRoutingAEnv("RoutingA", configure.GetRoutingA()))
 	if err != nil {
 		log.Warn("parseRoutingA: %v", err)
 		return err
@@ -384,22 +367,7 @@ func parseRoutingA(t *Template, routingInboundTags []string) error {
 // filtered by the given inboundTag. This is used for custom inbound RoutingA rules.
 // It does NOT create any inbounds or outbounds - only routing rules.
 func parseRoutingARules(rulesText string, inboundTag string) (rules []coreObj.RoutingRule, err error) {
-	lines := strings.Split(rulesText, "\n")
-	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
-	for i := range lines {
-		hardcodes := hardcodeReplacement.FindAllString(lines[i], -1)
-		for _, hardcode := range hardcodes {
-			env := strings.TrimSuffix(strings.TrimPrefix(hardcode, "$$"), "$$")
-			val, ok := os.LookupEnv(env)
-			if !ok {
-				log.Error("parseRoutingARules: Environment variable \"%v\" is not found", env)
-			} else {
-				log.Info("parseRoutingARules: Environment variable %v=%v", env, strconv.Quote(val))
-			}
-			lines[i] = strings.Replace(lines[i], hardcode, val, 1)
-		}
-	}
-	parsedRules, err := RoutingA.Parse(strings.Join(lines, "\n"))
+	parsedRules, err := RoutingA.Parse(expandRoutingAEnv("parseRoutingARules", rulesText))
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/v2rayA/RoutingA"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset/dat"
 	"github.com/v2rayA/v2rayA/server/service"
 )
@@ -64,6 +65,13 @@ func PutRoutingA(ctx *gin.Context) {
 		common.ResponseError(ctx, common.Coded("UNKNOWN_GEO_TAGS", logError(fmt.Errorf("unknown geo tags: %v; install the geo files that hold them or fix the rule", strings.Join(names, ", "))), map[string]interface{}{
 			"tags": names,
 		}))
+		return
+	}
+
+	// A rule naming an outbound the generated config cannot resolve makes the
+	// next start fail, so reject it here even while the core is stopped.
+	if err = v2ray.ValidateRoutingAReferences(data.RoutingA); err != nil {
+		common.ResponseError(ctx, logError(err))
 		return
 	}
 

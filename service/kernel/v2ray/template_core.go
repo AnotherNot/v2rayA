@@ -146,8 +146,7 @@ func NewTemplate(serverInfos []serverInfo, setting *configure.Setting) (t *Templ
 
 	t.updatePrivateRouting()
 
-	// add spare tire outbound routing. Fix: https://github.com/v2rayA/v2rayA/issues/447
-	t.Routing.Rules = append(t.Routing.Rules, coreObj.RoutingRule{Type: "field", Port: "0-65535", OutboundTag: "proxy"})
+	t.setSpareRouting()
 
 	// Set group routing. This should be put in the end of routing setters.
 	t.setGroupRouting()
@@ -170,6 +169,18 @@ func NewTemplate(serverInfos []serverInfo, setting *configure.Setting) (t *Templ
 	}
 
 	return t, nil
+}
+
+// setSpareRouting adds the catch-all proxy rule only when the template
+// actually generated a proxy outbound. A group with no connected member is
+// absent from the outbounds, and a rule naming it would make the core reject
+// the whole configuration.
+func (t *Template) setSpareRouting() {
+	if _, ok := t.outNames()["proxy"]; !ok {
+		return
+	}
+	// add spare tire outbound routing. Fix: https://github.com/v2rayA/v2rayA/issues/447
+	t.Routing.Rules = append(t.Routing.Rules, coreObj.RoutingRule{Type: "field", Port: "0-65535", OutboundTag: "proxy"})
 }
 
 func (t *Template) ToConfigBytes() []byte {
