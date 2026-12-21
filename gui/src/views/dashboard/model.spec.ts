@@ -267,13 +267,13 @@ describe("dashboard", () => {
     await flushPromises();
     const card = wrapper.get(".dashboard-connection");
     expect(card.text()).toContain("Proxy group");
-    expect(card.text()).toContain("PROXY");
+    expect(card.text()).toContain("proxy");
     await card
       .findAll("button")
-      .find((b) => b.text() === "PROXY")!
+      .find((b) => b.text() === "proxy")!
       .trigger("click");
     await flushPromises();
-    await listItem("WORK").dispatchEvent(
+    await listItem("work").dispatchEvent(
       new MouseEvent("click", { bubbles: true }),
     );
     await flushPromises();

@@ -101,6 +101,11 @@ func DeleteOutbound(ctx *gin.Context) {
 		return
 	}
 
+	if err := service.CheckOutboundNotUsedByRoutingA(data.Outbound); err != nil {
+		common.ResponseError(ctx, logError(err))
+		return
+	}
+
 	// Check if any custom inbound is bound to this outbound group
 	boundInbounds := configure.GetCustomInboundsByOutbound(data.Outbound)
 	if len(boundInbounds) > 0 {

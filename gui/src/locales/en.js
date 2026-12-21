@@ -79,6 +79,8 @@ export default {
     balanced: "Auto (1 member) | Auto ({n} members)",
     switchNode: "Switch",
     proxyGroup: "Proxy group",
+    proxyGroupHelp:
+      "The group {proxy} is {defaultRule} in RoutingA. Group names are case-sensitive and shown exactly as stored. The menu switches which group is displayed and edited; traffic routing is decided by the splitting mode and RoutingA.",
     editGroup: "Add or remove nodes",
     autoFastest: "Auto (group strategy)",
     emptyGroup: "This group has no nodes",
@@ -653,6 +655,15 @@ export default {
       moveDown: "Move down",
       actions: "Entry actions",
       raw: "Unrecognized syntax; preserved in the text editor.",
+      noConnectedServers: "No connected servers",
+      connectedServers: "Connected servers: {n}",
+      customOutbound: "Custom outbound",
+      invalidGroupName: "Invalid name",
+      invalidRuleOutbounds: "Rules reference outbounds that cannot be used:",
+      groupEmpty: 'Group "{outbound}" has no connected servers.',
+      groupInvalid:
+        'Group "{outbound}" has an invalid name. Use Latin letters, digits and underscores, starting with a letter, up to 10 characters.',
+      groupMissing: 'Outbound "{outbound}" does not exist.',
     },
     loading: "Loading rules",
     resetDefault: "Restore defaults",
@@ -701,6 +712,7 @@ export default {
       "This RoutingA configuration contains deprecated inbound definitions. The generated config will not include those inbound ports. Continue saving?",
     savedWithWarning: "RoutingA saved with a warning: {warning}",
     saveFailed: "Failed to save RoutingA: {message}",
+    saveBlocked: "Cannot save RoutingA: {message}",
   },
   outbound: {
     addMessage: "Please input the proxy group name you want to add:",
@@ -708,8 +720,15 @@ export default {
       'Delete proxy group "{outboundName}"? Its nodes will be disconnected. This cannot be undone.',
     added: "Proxy group added",
     addFailed: "Failed to add proxy group: {message}",
+    nameRequired: "Enter a proxy group name.",
+    nameInvalid:
+      "Use Latin letters, digits and underscores, starting with a letter, up to 10 characters.",
+    nameReserved: "The names proxy, direct and block are reserved.",
+    nameDuplicate: "A proxy group with this name already exists.",
     deleted: "Proxy group deleted",
     deleteFailed: "Failed to delete proxy group {group}: {message}",
+    deleteUsedInRoutingA:
+      'Proxy group "{group}" is used in RoutingA and cannot be deleted: {rules}',
     settingSaved: "Proxy group settings saved",
     settingSaveFailed: "Failed to save proxy group settings: {message}",
     probeUrl: "Probe URL",

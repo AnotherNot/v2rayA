@@ -675,3 +675,451 @@ func TestVlessXHTTPInt32OverflowRangesDoNotReachConfig(t *testing.T) {
 		}
 	}
 }
+
+const testXHTTP3xUIExtra = `{"mode":"packet-up","xPaddingBytes":"200-1500","xPaddingObfsMode":true,"xPaddingKey":"x_padding","xPaddingHeader":"Referer","xPaddingPlacement":"cookie","xPaddingMethod":"tokenish","uplinkHTTPMethod":"POST","sessionIDPlacement":"cookie","sessionIDKey":"x_sess","sessionIDTable":"abcdef012345","sessionIDLength":"8-16","seqPlacement":"header","seqKey":"X-Seq","uplinkDataPlacement":"header","uplinkDataKey":"X-Data","uplinkChunkSize":"64-128","scMaxEachPostBytes":"5120","scMinPostsIntervalMs":"40","scMaxBufferedPosts":32,"scStreamUpServerSecs":"20-60","noGRPCHeader":true,"noSSEHeader":true,"xmux":{"maxConcurrency":"5","maxConnections":"3-4","cMaxReuseTimes":"64-128","hMaxRequestTimes":"300-600","hMaxReusableSecs":"900-1800","hKeepAlivePeriod":10},"headers":{"User-Agent":"3x-ui-test"},"downloadSettings":{"address":"dl.example.com","port":443,"network":"xhttp","security":"tls","tlsSettings":{"serverName":"dl.example.com","fingerprint":"chrome","alpn":["h2"]},"xhttpSettings":{"path":"/dl","host":"dl.example.com","mode":"auto"}}}`
+
+func TestVlessXHTTP3xUINewFieldsAndDownloadSettings(t *testing.T) {
+	link := "vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=xhttp&security=reality&sni=example.com&pbk=S0tF&sid=abcd&spx=%2Faa&fp=chrome&host=example.com&path=%2Fx&mode=packet-up&encryption=none&extra=" +
+		url.QueryEscape(testXHTTP3xUIExtra)
+	obj, err := NewFromLink("vless", link)
+	if err != nil {
+		t.Fatalf("link rejected: %v", err)
+	}
+	v := obj.(*V2Ray)
+	if v.SessionIDPlacement != "cookie" || v.SessionIDKey != "x_sess" || v.SessionIDTable != "abcdef012345" {
+		t.Errorf("session fields = %q/%q/%q", v.SessionIDPlacement, v.SessionIDKey, v.SessionIDTable)
+	}
+	if v.SessionIDLengthFrom != 8 || v.SessionIDLengthTo != 16 {
+		t.Errorf("sessionIDLength = %d-%d, want 8-16", v.SessionIDLengthFrom, v.SessionIDLengthTo)
+	}
+	if v.SeqPlacement != "header" || v.SeqKey != "X-Seq" {
+		t.Errorf("seq fields = %q/%q", v.SeqPlacement, v.SeqKey)
+	}
+	if v.UplinkDataPlacement != "header" || v.UplinkDataKey != "X-Data" {
+		t.Errorf("uplink data fields = %q/%q", v.UplinkDataPlacement, v.UplinkDataKey)
+	}
+	if v.UplinkChunkSizeFrom != 64 || v.UplinkChunkSizeTo != 128 {
+		t.Errorf("uplinkChunkSize = %d-%d, want 64-128", v.UplinkChunkSizeFrom, v.UplinkChunkSizeTo)
+	}
+	if v.DownloadSettings == "" {
+		t.Fatal("downloadSettings was dropped")
+	}
+	if v.ScMaxBufferedPosts != 32 || v.ScStreamUpServerFrom != 20 || v.ScStreamUpServerTo != 60 || !v.NoSSEHeader {
+		t.Errorf("extra fields lost: %+v", v)
+	}
+
+	// The model must survive storage as JSON and still reach the core config.
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored V2Ray
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := stored.Configuration(PriorInfo{Tag: "t"})
+	if err != nil {
+		t.Fatalf("Configuration: %v", err)
+	}
+	b, err := json.Marshal(cfg.CoreOutbound.StreamSettings.XHTTPSettings)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, want := range []string{
+		`"sessionIDPlacement":"cookie"`,
+		`"sessionIDKey":"x_sess"`,
+		`"sessionIDTable":"abcdef012345"`,
+		`"sessionIDLength":"8-16"`,
+		`"seqPlacement":"header"`,
+		`"seqKey":"X-Seq"`,
+		`"uplinkDataPlacement":"header"`,
+		`"uplinkDataKey":"X-Data"`,
+		`"uplinkChunkSize":"64-128"`,
+		`"scStreamUpServerSecs":"20-60"`,
+		`"noSSEHeader":true`,
+		`"downloadSettings":{`,
+		`"address":"dl.example.com"`,
+		`"port":443`,
+		`"network":"xhttp"`,
+		`"serverName":"dl.example.com"`,
+		`"path":"/dl"`,
+		`"host":"dl.example.com"`,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("generated config lacks %s: %s", want, b)
+		}
+	}
+}
+
+func TestVlessXHTTP3xUILegacySessionAliases(t *testing.T) {
+	extra := `{"sessionPlacement":"query","sessionKey":"x_old"}`
+	link := "vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?type=xhttp&mode=packet-up&extra=" + url.QueryEscape(extra)
+	obj, err := ParseVlessURL(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obj.SessionIDPlacement != "query" || obj.SessionIDKey != "x_old" {
+		t.Errorf("legacy aliases = %q/%q, want query/x_old", obj.SessionIDPlacement, obj.SessionIDKey)
+	}
+	// The current names win when a link carries both spellings.
+	extra = `{"sessionIDPlacement":"cookie","sessionPlacement":"query","sessionIDKey":"x_new","sessionKey":"x_old"}`
+	link = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?type=xhttp&mode=packet-up&extra=" + url.QueryEscape(extra)
+	obj, err = ParseVlessURL(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obj.SessionIDPlacement != "cookie" || obj.SessionIDKey != "x_new" {
+		t.Errorf("new names lost to aliases: %q/%q", obj.SessionIDPlacement, obj.SessionIDKey)
+	}
+	// 3x-ui also accepts these as flat query parameters.
+	link = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?type=xhttp&mode=packet-up&sessionIDPlacement=header&sessionKey=x_flat"
+	obj, err = ParseVlessURL(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obj.SessionIDPlacement != "header" || obj.SessionIDKey != "x_flat" {
+		t.Errorf("flat session params = %q/%q, want header/x_flat", obj.SessionIDPlacement, obj.SessionIDKey)
+	}
+}
+
+func TestVlessXHTTPExportMatches3xUI(t *testing.T) {
+	link := "vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=xhttp&security=reality&sni=example.com&pbk=S0tF&sid=abcd&spx=%2Faa&fp=chrome&host=example.com&path=%2Fx&mode=packet-up&encryption=none&support-x25519mlkem768=true&extra=" +
+		url.QueryEscape(testXHTTP3xUIExtra)
+	original, err := ParseVlessURL(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exported := original.ExportToURL()
+	u, err := url.Parse(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	for key, want := range map[string]string{
+		"type":                   "xhttp",
+		"mode":                   "packet-up",
+		"x_padding_bytes":        "200-1500",
+		"encryption":             "none",
+		"support-x25519mlkem768": "true",
+		"path":                   "/x",
+		"host":                   "example.com",
+		"security":               "reality",
+		"sni":                    "example.com",
+		"fp":                     "chrome",
+		"pbk":                    "S0tF",
+		"sid":                    "abcd",
+		"spx":                    "/aa",
+	} {
+		if got := q.Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	for _, legacy := range []string{"xhttpMode", "xhttpHeaders", "xPaddingBytesFrom", "xPaddingBytesTo", "xmuxMaxConcurFrom"} {
+		if q.Has(legacy) {
+			t.Errorf("export still carries legacy parameter %s: %s", legacy, exported)
+		}
+	}
+	if original.SupportX25519MLKEM768 != true {
+		t.Error("support-x25519mlkem768 was not imported")
+	}
+	extraRaw := q.Get("extra")
+	if extraRaw == "" {
+		t.Fatal("export has no extra JSON")
+	}
+	var extra map[string]interface{}
+	if err := json.Unmarshal([]byte(extraRaw), &extra); err != nil {
+		t.Fatalf("extra is not JSON: %v (%s)", err, extraRaw)
+	}
+	for key, want := range map[string]string{
+		"mode":                 "packet-up",
+		"xPaddingBytes":        "200-1500",
+		"xPaddingKey":          "x_padding",
+		"xPaddingHeader":       "Referer",
+		"xPaddingPlacement":    "cookie",
+		"xPaddingMethod":       "tokenish",
+		"uplinkHTTPMethod":     "POST",
+		"sessionIDPlacement":   "cookie",
+		"sessionPlacement":     "cookie",
+		"sessionIDKey":         "x_sess",
+		"sessionKey":           "x_sess",
+		"sessionIDTable":       "abcdef012345",
+		"sessionIDLength":      "8-16",
+		"seqPlacement":         "header",
+		"seqKey":               "X-Seq",
+		"uplinkDataPlacement":  "header",
+		"uplinkDataKey":        "X-Data",
+		"uplinkChunkSize":      "64-128",
+		"scMaxEachPostBytes":   "5120",
+		"scMinPostsIntervalMs": "40",
+		"scStreamUpServerSecs": "20-60",
+	} {
+		if got, _ := extra[key].(string); got != want {
+			t.Errorf("extra.%s = %v, want %q", key, extra[key], want)
+		}
+	}
+	for _, key := range []string{"xPaddingObfsMode", "noGRPCHeader", "noSSEHeader"} {
+		if extra[key] != true {
+			t.Errorf("extra.%s = %v, want true", key, extra[key])
+		}
+	}
+	if extra["scMaxBufferedPosts"] != float64(32) {
+		t.Errorf("extra.scMaxBufferedPosts = %v, want 32", extra["scMaxBufferedPosts"])
+	}
+	headers, ok := extra["headers"].(map[string]interface{})
+	if !ok || headers["User-Agent"] != "3x-ui-test" {
+		t.Errorf("extra.headers = %v", extra["headers"])
+	}
+	if _, hasHost := headers["Host"]; hasHost {
+		t.Error("extra.headers must not carry Host")
+	}
+	xmux, ok := extra["xmux"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("extra.xmux = %v", extra["xmux"])
+	}
+	for key, want := range map[string]string{
+		"maxConcurrency":   "5",
+		"maxConnections":   "3-4",
+		"cMaxReuseTimes":   "64-128",
+		"hMaxRequestTimes": "300-600",
+		"hMaxReusableSecs": "900-1800",
+	} {
+		if got, _ := xmux[key].(string); got != want {
+			t.Errorf("extra.xmux.%s = %v, want %q", key, xmux[key], want)
+		}
+	}
+	if xmux["hKeepAlivePeriod"] != float64(10) {
+		t.Errorf("extra.xmux.hKeepAlivePeriod = %v, want 10", xmux["hKeepAlivePeriod"])
+	}
+	ds, ok := extra["downloadSettings"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("extra.downloadSettings = %v", extra["downloadSettings"])
+	}
+	if ds["address"] != "dl.example.com" || ds["port"] != float64(443) || ds["network"] != "xhttp" {
+		t.Errorf("extra.downloadSettings = %v", ds)
+	}
+	nested, ok := ds["xhttpSettings"].(map[string]interface{})
+	if !ok || nested["path"] != "/dl" || nested["host"] != "dl.example.com" {
+		t.Errorf("extra.downloadSettings.xhttpSettings = %v", ds["xhttpSettings"])
+	}
+
+	// Re-importing the export has to produce the same core configuration.
+	reimported, err := ParseVlessURL(exported)
+	if err != nil {
+		t.Fatalf("re-import of export: %v (%s)", err, exported)
+	}
+	cfg1, err := original.Configuration(PriorInfo{Tag: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg2, err := reimported.Configuration(PriorInfo{Tag: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b1, err := json.Marshal(cfg1.CoreOutbound.StreamSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, err := json.Marshal(cfg2.CoreOutbound.StreamSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b1) != string(b2) {
+		t.Errorf("export round trip changed the config:\noriginal: %s\nexported: %s", b1, b2)
+	}
+}
+
+func TestVlessXHTTPExportDropsHostHeader(t *testing.T) {
+	v := &V2Ray{
+		Protocol:     "vless",
+		Add:          "example.com",
+		Port:         "443",
+		ID:           "b831381d-6324-4d53-ad4f-8cda48b30811",
+		Net:          "xhttp",
+		TLS:          "tls",
+		XHTTPMode:    "auto",
+		XHTTPHeaders: `{"Host":"example.com","X-Keep":"1"}`,
+	}
+	exported := v.ExportToURL()
+	u, err := url.Parse(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var extra map[string]interface{}
+	if err := json.Unmarshal([]byte(u.Query().Get("extra")), &extra); err != nil {
+		t.Fatalf("extra is not JSON: %v", err)
+	}
+	headers, _ := extra["headers"].(map[string]interface{})
+	if _, has := headers["Host"]; has {
+		t.Errorf("export kept the Host header: %v", headers)
+	}
+	if headers["X-Keep"] != "1" {
+		t.Errorf("export dropped a custom header: %v", headers)
+	}
+}
+
+func TestVlessXHTTPExportEncryptionAndMLKEMFlag(t *testing.T) {
+	// Imports without the flag must not claim it on export.
+	obj, err := ParseVlessURL("vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=xhttp&security=reality&sni=example.com&pbk=S0tF&sid=abcd&spx=%2Faa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(obj.ExportToURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Query().Has("support-x25519mlkem768") {
+		t.Errorf("export invented support-x25519mlkem768: %s", u.String())
+	}
+	if got := u.Query().Get("encryption"); got != "none" {
+		t.Errorf("xhttp export encryption = %q, want none", got)
+	}
+	// A real encryption value is preserved.
+	const enc = "mlkem768x25519plus.native.0rtt.testonly"
+	obj, err = ParseVlessURL("vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=xhttp&security=tls&sni=example.com&encryption=" + enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err = url.Parse(obj.ExportToURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query().Get("encryption"); got != enc {
+		t.Errorf("xhttp export encryption = %q, want %q", got, enc)
+	}
+	// Non-XHTTP links keep emitting encryption only when it is not the
+	// default "none".
+	obj, err = ParseVlessURL("vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=tcp&security=tls&sni=example.com&encryption=none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err = url.Parse(obj.ExportToURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Query().Has("encryption") {
+		t.Errorf("non-xhttp export emitted encryption=none: %s", u.String())
+	}
+}
+
+func TestVlessXHTTPOldFlatFormatStaysImportable(t *testing.T) {
+	link := "vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=xhttp&security=tls&sni=example.com" +
+		"&xhttpMode=stream-up&xhttpHeaders=" + url.QueryEscape(`{"X-Own":"1"}`) +
+		"&xPaddingBytesFrom=100&xPaddingBytesTo=200&xmuxMaxConcurFrom=4&xmuxMaxConcurTo=4&noGRPCHeader=true"
+	original, err := ParseVlessURL(link)
+	if err != nil {
+		t.Fatalf("old flat link rejected: %v", err)
+	}
+	if original.XHTTPMode != "stream-up" || original.XPaddingBytesFrom != 100 || original.XPaddingBytesTo != 200 {
+		t.Fatalf("old flat fields lost: %+v", original)
+	}
+	exported := original.ExportToURL()
+	u, err := url.Parse(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Query().Get("mode") != "stream-up" || u.Query().Get("x_padding_bytes") != "100-200" {
+		t.Errorf("export of flat link = %s", exported)
+	}
+	if u.Query().Get("encryption") != "none" {
+		t.Errorf("export encryption = %q, want none", u.Query().Get("encryption"))
+	}
+	reimported, err := ParseVlessURL(exported)
+	if err != nil {
+		t.Fatalf("re-import of export: %v", err)
+	}
+	cfg1, err := original.Configuration(PriorInfo{Tag: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg2, err := reimported.Configuration(PriorInfo{Tag: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b1, _ := json.Marshal(cfg1.CoreOutbound.StreamSettings)
+	b2, _ := json.Marshal(cfg2.CoreOutbound.StreamSettings)
+	if string(b1) != string(b2) {
+		t.Errorf("flat -> 3x-ui -> core changed the config:\noriginal: %s\nexported: %s", b1, b2)
+	}
+}
+
+func TestVlessXHTTPBrokenValuesDoNotPanic(t *testing.T) {
+	links := []string{
+		"vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=xhttp&mode=packet-up&extra=%7Bnot-json",
+		"vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=xhttp&mode=packet-up&extra=" + url.QueryEscape(`{"downloadSettings":"not-an-object","sessionIDLength":"bad","uplinkChunkSize":"-","xPaddingBytes":"oops","headers":42}`),
+		"vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=xhttp",
+	}
+	for _, link := range links {
+		obj, err := ParseVlessURL(link)
+		if err != nil {
+			t.Fatalf("%s rejected: %v", link, err)
+		}
+		if _, err := obj.Configuration(PriorInfo{Tag: "t"}); err != nil {
+			t.Fatalf("%s Configuration: %v", link, err)
+		}
+		_ = obj.ExportToURL()
+	}
+	// Malformed downloadSettings stored on the model must be ignored rather
+	// than fail the config or the export.
+	v := &V2Ray{
+		Protocol:         "vless",
+		Add:              "example.com",
+		Port:             "443",
+		ID:               "b831381d-6324-4d53-ad4f-8cda48b30811",
+		Net:              "xhttp",
+		TLS:              "none",
+		XHTTPMode:        "auto",
+		DownloadSettings: "{not-json",
+	}
+	cfg, err := v.Configuration(PriorInfo{Tag: "t"})
+	if err != nil {
+		t.Fatalf("Configuration with broken downloadSettings: %v", err)
+	}
+	if cfg.CoreOutbound.StreamSettings.XHTTPSettings.DownloadSettings != nil {
+		t.Error("broken downloadSettings reached the core config")
+	}
+	_ = v.ExportToURL()
+	// stream-one cannot carry downloadSettings; the export and config both
+	// drop it instead of building a config the core rejects.
+	v.XHTTPMode = "stream-one"
+	v.DownloadSettings = `{"address":"dl.example.com","port":443,"network":"xhttp"}`
+	cfg, err = v.Configuration(PriorInfo{Tag: "t"})
+	if err != nil {
+		t.Fatalf("Configuration in stream-one: %v", err)
+	}
+	if cfg.CoreOutbound.StreamSettings.XHTTPSettings.DownloadSettings != nil {
+		t.Error("downloadSettings reached stream-one config")
+	}
+	u, err := url.Parse(v.ExportToURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var extra map[string]interface{}
+	if err := json.Unmarshal([]byte(u.Query().Get("extra")), &extra); err != nil {
+		t.Fatalf("extra is not JSON: %v", err)
+	}
+	if _, has := extra["downloadSettings"]; has {
+		t.Error("stream-one export carried downloadSettings")
+	}
+}
+
+// 3x-ui writes VMess XHTTP links as a JSON object with downloadSettings as an
+// object; V2Ray stores it as a JSON-encoded string, so it must be normalized
+// instead of failing the whole node.
+func TestVmessXHTTPDownloadSettingsObjectIsNormalized(t *testing.T) {
+	payload := base64.StdEncoding.EncodeToString([]byte(`{"add":"example.com","port":"443","id":"b831381d-6324-4d53-ad4f-8cda48b30811","net":"xhttp","ps":"n","tls":"none","v":"2","downloadSettings":{"address":"dl.example.com","port":443,"network":"xhttp"}}`))
+	obj, err := NewFromLink("vmess", "vmess://"+payload)
+	if err != nil {
+		t.Fatalf("vmess link rejected: %v", err)
+	}
+	v := obj.(*V2Ray)
+	if v.DownloadSettings == "" || !strings.Contains(v.DownloadSettings, `"dl.example.com"`) {
+		t.Fatalf("downloadSettings = %q", v.DownloadSettings)
+	}
+	cfg, err := v.Configuration(PriorInfo{Tag: "t"})
+	if err != nil {
+		t.Fatalf("Configuration: %v", err)
+	}
+	if cfg.CoreOutbound.StreamSettings.XHTTPSettings.DownloadSettings == nil {
+		t.Fatal("downloadSettings did not reach the config")
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,25 +28,32 @@ import (
 // measures bytes per second instead of time to first byte, and never persists
 // the result.
 const (
-	// HttpSpeedTestURL answers arbitrary byte counts, so the download size
-	// does not depend on a fixed fixture file.
-	HttpSpeedTestURL = "https://speed.cloudflare.com/__down?bytes=10000000"
-	// HttpSpeedMaxBytes caps one probe; the URL above is asked for 10 MiB.
+	// HttpSpeedTestURL is the default probe endpoint; the bytes query is set
+	// from the requested maxBytes.
+	HttpSpeedTestURL = "https://speed.cloudflare.com/__down"
+	// HttpSpeedMaxBytes caps one probe; the default URL is asked for 10 MiB.
 	HttpSpeedMaxBytes = 10 << 20
+	// HttpSpeedFallbackBytes is the smaller request retried once when the
+	// default Cloudflare endpoint answers HTTP 429 (observed through WARP).
+	HttpSpeedFallbackBytes = 2 << 20
 )
 
 // TestHttpSpeed downloads testURL (at most maxBytes) through each node and
-// reports the throughput in which.Speed ("12.4 Mbit/s" or a latency-style
-// error token). An empty testURL takes the default; non-positive maxBytes
-// takes the default cap.
+// reports the throughput in which.Speed ("12.4 Mbit/s" or an error token). An
+// empty testURL takes the default Cloudflare endpoint, sized from maxBytes;
+// non-positive maxBytes takes the default cap.
 func TestHttpSpeed(ctx context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, testURL string, maxBytes int64) ([]*configure.Which, error) {
-	if testURL == "" {
-		testURL = HttpSpeedTestURL
+	if maxBytes <= 0 {
+		maxBytes = HttpSpeedMaxBytes
 	}
-	if err := ValidateNodeProbe("proxy", testURL); err != nil {
+	checkURL := testURL
+	if checkURL == "" {
+		checkURL = speedRequestURL("", maxBytes)
+	}
+	if err := ValidateNodeProbe("proxy", checkURL); err != nil {
 		return nil, err
 	}
-	u, err := parseNodeProbeURL(testURL)
+	u, err := parseNodeProbeURL(checkURL)
 	if err != nil {
 		return nil, err
 	}
@@ -58,9 +67,6 @@ func TestHttpSpeed(ctx context.Context, which []*configure.Which, timeout time.D
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	if maxBytes <= 0 {
-		maxBytes = HttpSpeedMaxBytes
 	}
 	var whiches = configure.NewWhiches(which)
 	which = whiches.Get()
@@ -212,44 +218,95 @@ func httpSpeed(ctx context.Context, which *configure.Which, port string, timeout
 	}
 	defer c.CloseIdleConnections()
 	c.Timeout = timeout
-	t := time.Now()
-	req, err := newProbeRequest(ctx, testURL)
+	if speed, _ := speedProbe(ctx, c, testURL, maxBytes); speed != "" {
+		which.Speed = speed
+	}
+}
+
+// speedRequestURL builds the probe URL. A user-supplied testURL is used as
+// given; the built-in endpoint gets its bytes query set to size.
+func speedRequestURL(testURL string, size int64) string {
+	if testURL != "" {
+		return testURL
+	}
+	u, err := url.Parse(HttpSpeedTestURL)
 	if err != nil {
-		which.Speed = "SYSTEM ERROR"
-		return
+		return HttpSpeedTestURL
+	}
+	q := u.Query()
+	q.Set("bytes", strconv.FormatInt(size, 10))
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// speedProbe measures one download and returns the formatted result plus the
+// body bytes counted for the successful attempt. An empty testURL selects the
+// built-in Cloudflare endpoint, whose bytes query follows maxBytes and which
+// is retried once at HttpSpeedFallbackBytes on HTTP 429. A custom testURL is
+// requested exactly as given and never retried.
+func speedProbe(ctx context.Context, client *http.Client, testURL string, maxBytes int64) (speed string, bytes int64) {
+	if maxBytes <= 0 {
+		maxBytes = HttpSpeedMaxBytes
+	}
+	mbit, n, token, status := speedAttempt(ctx, client, speedRequestURL(testURL, maxBytes), maxBytes)
+	if ctx.Err() != nil {
+		return "", 0
+	}
+	if token == "" {
+		return fmt.Sprintf("%.1f Mbit/s", mbit), n
+	}
+	if testURL == "" && status == http.StatusTooManyRequests && maxBytes > HttpSpeedFallbackBytes {
+		mbit, n, token, _ = speedAttempt(ctx, client, speedRequestURL("", HttpSpeedFallbackBytes), HttpSpeedFallbackBytes)
+		if ctx.Err() != nil {
+			return "", 0
+		}
+		if token == "" {
+			return fmt.Sprintf("%.1f Mbit/s", mbit), n
+		}
+	}
+	return token, n
+}
+
+// speedAttempt performs one GET and, on a 2xx/3xx status, reads at most
+// maxBytes and computes Mbit/s over the time spent on this attempt.
+func speedAttempt(ctx context.Context, client *http.Client, reqURL string, maxBytes int64) (mbit float64, n int64, token string, status int) {
+	req, err := newProbeRequest(ctx, reqURL)
+	if err != nil {
+		return 0, 0, "SYSTEM ERROR", 0
 	}
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("Cache-Control", "no-cache")
 	req.Header.Set("Connection", "close")
 	req.Header.Set("User-Agent", "curl/7.70.0")
-	resp, err := c.Do(req)
+	started := time.Now()
+	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return
+			return 0, 0, "", 0
 		}
-		which.Speed = speedErrorToken(err)
-		return
+		return 0, 0, speedErrorToken(err), 0
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
-		which.Speed = "BAD RESPONSE"
-		return
+		if retryAfter := resp.Header.Get("Retry-After"); retryAfter != "" {
+			log.Warn("Speed test %s: HTTP %d, Retry-After: %s", redact.URL(reqURL), resp.StatusCode, retryAfter)
+		} else {
+			log.Warn("Speed test %s: HTTP %d", redact.URL(reqURL), resp.StatusCode)
+		}
+		return 0, 0, fmt.Sprintf("HTTP %d", resp.StatusCode), resp.StatusCode
 	}
-	n, err := io.Copy(io.Discard, io.LimitReader(resp.Body, maxBytes))
+	n, err = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBytes))
 	if err != nil {
 		if ctx.Err() != nil {
-			return
+			return 0, 0, "", resp.StatusCode
 		}
-		which.Speed = speedErrorToken(err)
-		return
+		return 0, 0, speedErrorToken(err), resp.StatusCode
 	}
-	secs := time.Since(t).Seconds()
+	secs := time.Since(started).Seconds()
 	if secs <= 0 {
-		which.Speed = "NOT STABLE"
-		return
+		return 0, 0, "NOT STABLE", resp.StatusCode
 	}
-	mbit := float64(n) * 8 / secs / 1e6
-	which.Speed = fmt.Sprintf("%.1f Mbit/s", mbit)
+	return float64(n) * 8 / secs / 1e6, n, "", resp.StatusCode
 }
 
 func speedErrorToken(err error) string {

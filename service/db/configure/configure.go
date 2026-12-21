@@ -522,10 +522,18 @@ func InitDefaultOutbound() error {
 }
 
 func AddOutbound(outbound string) (err error) {
-	if outbound == "proxy" ||
-		outbound == "direct" ||
-		outbound == "block" {
-		return fmt.Errorf("%q is a reserved outbound name (proxy, direct, block); choose another", outbound)
+	if outbound, err = ValidateOutboundName(outbound); err != nil {
+		return err
+	}
+	for _, existing := range GetOutbounds() {
+		if existing == outbound {
+			// Re-posting an existing group is a no-op: writing the default
+			// setting here used to discard probe URL/interval/type/selected.
+			return nil
+		}
+		if strings.EqualFold(existing, outbound) {
+			return fmt.Errorf("outbound group %q already exists as %q; outbound names are case-insensitive", outbound, existing)
+		}
 	}
 	if err = db.SetAdd("outbounds", "names", outbound); err != nil {
 		return err

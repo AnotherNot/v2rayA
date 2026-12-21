@@ -13,7 +13,9 @@ import {
   mdiRoutes,
   mdiChartLine,
   mdiRss,
+  mdiHelpCircleOutline,
 } from "@mdi/js";
+import DocsLink from "@/components/DocsLink.vue";
 import OutboundMenu from "@/components/OutboundMenu.vue";
 import TrafficChart from "@/components/TrafficChart.vue";
 import { useTraffic } from "@/composables/useTraffic";
@@ -231,6 +233,31 @@ defineExpose({ sync });
           />
           <h2 class="md3-title-small">{{ t("dashboard.proxyGroup") }}</h2>
           <OutboundMenu variant="chip" @changed="sync" />
+          <v-tooltip max-width="360" open-on-click>
+            <template #activator="{ props: tip }">
+              <v-btn
+                v-bind="tip"
+                :icon="mdiHelpCircleOutline"
+                variant="text"
+                size="40"
+                color="on-surface-variant"
+                :aria-label="`${t('operations.helpManual')}: ${t('dashboard.proxyGroup')}`"
+                @click.stop
+                @keydown.stop
+              />
+            </template>
+            <template #default>
+              <i18n-t
+                keypath="dashboard.proxyGroupHelp"
+                tag="span"
+                scope="global"
+              >
+                <template #proxy><code>proxy</code></template>
+                <template #defaultRule><code>default: proxy</code></template>
+              </i18n-t>
+            </template>
+          </v-tooltip>
+          <DocsLink section="routing" />
         </div>
         <v-skeleton-loader
           v-if="loading"

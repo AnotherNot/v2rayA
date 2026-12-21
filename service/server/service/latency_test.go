@@ -123,7 +123,7 @@ func TestSupportCheckLeavesNoProducerBehind(t *testing.T) {
 }
 
 func TestReplaceOutboundConnectionsWritesTheGroupOnce(t *testing.T) {
-	const outbound = "replace-test"
+	const outbound = "replaceTst"
 	if err := configure.AddOutbound(outbound); err != nil {
 		t.Fatal(err)
 	}

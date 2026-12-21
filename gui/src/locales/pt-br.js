@@ -79,6 +79,8 @@ export default {
     balanced: "Automático (1 membro) | Automático ({n} membros)",
     switchNode: "Trocar",
     proxyGroup: "Grupo de proxy",
+    proxyGroupHelp:
+      "O grupo {proxy} corresponde a {defaultRule} no RoutingA. Os nomes dos grupos diferenciam maiúsculas de minúsculas e aparecem exatamente como foram salvos. O menu só alterna qual grupo é exibido e editado; a rota do tráfego é definida pelo modo de divisão e pelo RoutingA.",
     editGroup: "Adicionar ou remover nós",
     autoFastest: "Automático (estratégia do grupo)",
     emptyGroup: "Este grupo não tem nós",
@@ -662,6 +664,16 @@ export default {
       moveDown: "Mover para baixo",
       actions: "Ações da entrada",
       raw: "Sintaxe não reconhecida; preservada no editor de texto.",
+      noConnectedServers: "Nenhum servidor conectado",
+      connectedServers: "Servidores conectados: {n}",
+      customOutbound: "Saída personalizada",
+      invalidGroupName: "Nome inválido",
+      invalidRuleOutbounds:
+        "As regras referenciam saídas que não podem ser usadas:",
+      groupEmpty: 'O grupo "{outbound}" não tem servidores conectados.',
+      groupInvalid:
+        'O grupo "{outbound}" tem um nome inválido. Use letras latinas, dígitos e sublinhado, começando por uma letra, com até 10 caracteres.',
+      groupMissing: 'A saída "{outbound}" não existe.',
     },
     loading: "Carregando regras",
     resetDefault: "Restaurar padrão",
@@ -710,6 +722,7 @@ export default {
       "Esta configuração do RoutingA contém definições de entrada obsoletas. A configuração gerada não incluirá essas portas de entrada. Continuar salvando?",
     savedWithWarning: "RoutingA salvo com um aviso: {warning}",
     saveFailed: "Falha ao salvar o RoutingA: {message}",
+    saveBlocked: "Falha ao salvar o RoutingA: {message}",
   },
   outbound: {
     addMessage: "Insira o nome do grupo de proxy que deseja adicionar:",
@@ -717,8 +730,15 @@ export default {
       'Excluir o grupo de proxy "{outboundName}"? Os nós serão desconectados. Esta ação não pode ser desfeita.',
     added: "Grupo de proxy adicionado",
     addFailed: "Falha ao adicionar o grupo de proxy: {message}",
+    nameRequired: "Digite um nome para o grupo de proxy.",
+    nameInvalid:
+      "Use letras latinas, dígitos e sublinhado, começando por uma letra, com até 10 caracteres.",
+    nameReserved: "Os nomes proxy, direct e block são reservados.",
+    nameDuplicate: "Já existe um grupo de proxy com este nome.",
     deleted: "Grupo de proxy excluído",
     deleteFailed: "Falha ao excluir o grupo de proxy {group}: {message}",
+    deleteUsedInRoutingA:
+      'O grupo de proxy "{group}" é usado no RoutingA e não pode ser excluído: {rules}',
     settingSaved: "Configurações do grupo de proxy salvas",
     settingSaveFailed:
       "Falha ao salvar as configurações do grupo de proxy: {message}",

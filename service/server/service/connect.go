@@ -40,6 +40,36 @@ func Disconnect(which configure.NodeRef, clearOutbound bool) (err error) {
 		}
 	}()
 	lastConnected := configure.GetConnectedServersByOutbound(which.Outbound)
+	outbound := which.Outbound
+	if outbound == "" {
+		outbound = configure.DefaultOutboundName
+	}
+	leavesEmpty := clearOutbound
+	if !leavesEmpty && lastConnected != nil {
+		remaining := lastConnected.Len()
+		found := false
+		whichOutbound := which
+		if whichOutbound.Outbound == "" {
+			whichOutbound.Outbound = configure.DefaultOutboundName
+		}
+		for _, connected := range lastConnected.Get() {
+			members := *connected
+			if members.Outbound == "" {
+				members.Outbound = configure.DefaultOutboundName
+			}
+			if members.EqualTo(whichOutbound) {
+				remaining--
+				found = true
+				break
+			}
+		}
+		leavesEmpty = found && remaining == 0
+	}
+	if leavesEmpty {
+		if err = CheckOutboundNotUsedByRoutingA(outbound); err != nil {
+			return
+		}
+	}
 	if clearOutbound {
 		err = configure.ClearConnects(which.Outbound)
 	} else {
@@ -147,7 +177,11 @@ func Connect(which *configure.NodeRef) (err error) {
 
 // ReplaceOutboundConnections atomically replaces members of one outbound group.
 // It updates v2ray config once after DB changes, and rolls back on failure.
-func ReplaceOutboundConnections(outbound string, touches []configure.NodeRef) (err error) {
+func ReplaceOutboundConnections(outbound string, touches []configure.NodeRef) error {
+	return replaceOutboundConnections(outbound, touches, true)
+}
+
+func replaceOutboundConnections(outbound string, touches []configure.NodeRef, guardEmpty bool) (err error) {
 	log.Trace("ReplaceOutboundConnections: begin")
 	defer log.Trace("ReplaceOutboundConnections: done")
 	defer func() {
@@ -184,6 +218,12 @@ func ReplaceOutboundConnections(outbound string, touches []configure.NodeRef) (e
 		}
 		seen[key] = struct{}{}
 		normalized = append(normalized, wt)
+	}
+
+	if guardEmpty && len(normalized) == 0 {
+		if err = CheckOutboundNotUsedByRoutingA(outbound); err != nil {
+			return err
+		}
 	}
 
 	backup := configure.GetConnectedServersByOutbound(outbound)

@@ -37,6 +37,8 @@ The group **Type** selects Xray’s native `leastping`, `leastload`, `roundrobin
 
 The routing rules name groups as outbounds: `proxy` by default, and any other group by its name once it has a connected member.
 
+The group menu only switches which group is displayed and edited; the route is decided by the splitting mode or RoutingA. Group names are case-sensitive and shown exactly as stored: `proxy` is the group used by `default: proxy` in RoutingA. New names start with a Latin letter, continue with Latin letters, digits or underscores, and are at most 10 characters long; `proxy`, `direct` and `block` are reserved in any case, and duplicates are rejected regardless of case. A group with no connected servers is shown in the RoutingA list but cannot be selected or saved, and a group used by RoutingA cannot be deleted.
+
 ## Start the core
 
 **Start** on the dashboard, or the status button at the top of the page, starts `v2raya_core` with the current configuration. Changes on the Settings page take effect with **Save and Apply**: a running core is restarted with them, a stopped core picks them up on the next start.

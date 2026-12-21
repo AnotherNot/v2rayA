@@ -78,6 +78,8 @@ export default {
     balanced: "خودکار ({n} عضو)",
     switchNode: "تغییر",
     proxyGroup: "گروه پروکسی",
+    proxyGroupHelp:
+      "گروه {proxy} در RoutingA همان {defaultRule} است. حروف بزرگ و کوچک در نام گروه‌ها مهم است و نام‌ها همان‌گونه که ذخیره شده‌اند نمایش داده می‌شوند. این منو فقط گروه نمایش‌داده‌شده و ویرایش‌شده را عوض می‌کند؛ مسیر ترافیک را حالت تفکیک یا RoutingA تعیین می‌کند.",
     editGroup: "افزودن یا حذف گره‌ها",
     autoFastest: "خودکار (راهبرد گروه)",
     emptyGroup: "این گروه گره‌ای ندارد",
@@ -647,6 +649,16 @@ export default {
       moveDown: "انتقال به پایین",
       actions: "عملیات ورودی",
       raw: "نحو ناشناخته؛ متن اصلی در ویرایشگر متنی حفظ می‌شود.",
+      noConnectedServers: "هیچ سرور متصلی وجود ندارد",
+      connectedServers: "سرورهای متصل: {n}",
+      customOutbound: "خروجی سفارشی",
+      invalidGroupName: "نام نامعتبر",
+      invalidRuleOutbounds:
+        "قوانین به خروجی‌هایی اشاره می‌کنند که قابل استفاده نیستند:",
+      groupEmpty: "گروه «{outbound}» هیچ سرور متصلی ندارد.",
+      groupInvalid:
+        "نام گروه «{outbound}» نامعتبر است. از حروف لاتین، رقم و زیرخط استفاده کنید، با حرف شروع شود و حداکثر ۱۰ نویسه باشد.",
+      groupMissing: "خروجی «{outbound}» وجود ندارد.",
     },
     loading: "در حال بارگذاری قوانین",
     resetDefault: "بازگردانی پیش‌فرض",
@@ -695,6 +707,7 @@ export default {
       "این پیکربندی RoutingA شامل تعریف‌های ورودی منسوخ‌شده است. پیکربندی تولیدشده شامل این پورت‌های ورودی نخواهد بود. ذخیره ادامه یابد؟",
     savedWithWarning: "RoutingA همراه با هشدار ذخیره شد: {warning}",
     saveFailed: "ذخیره RoutingA ناموفق بود: {message}",
+    saveBlocked: "ذخیره RoutingA ناموفق بود: {message}",
   },
   outbound: {
     addMessage: "نام گروه پروکسی را که می‌خواهید اضافه کنید وارد کنید:",
@@ -702,8 +715,15 @@ export default {
       "گروه پروکسی «{outboundName}» حذف شود؟ اتصال گره‌های آن قطع خواهد شد. این عمل قابل بازگشت نیست.",
     added: "گروه پروکسی اضافه شد",
     addFailed: "افزودن گروه پروکسی ناموفق بود: {message}",
+    nameRequired: "نام گروه پروکسی را وارد کنید.",
+    nameInvalid:
+      "فقط از حروف لاتین، رقم و زیرخط استفاده کنید؛ با حرف شروع شود و حداکثر ۱۰ نویسه باشد.",
+    nameReserved: "نام‌های proxy، direct و block رزرو شده‌اند.",
+    nameDuplicate: "گروه پروکسی با این نام از قبل وجود دارد.",
     deleted: "گروه پروکسی حذف شد",
     deleteFailed: "حذف گروه پروکسی {group} ناموفق بود: {message}",
+    deleteUsedInRoutingA:
+      "گروه پروکسی «{group}» در RoutingA استفاده می‌شود و حذف نمی‌شود: {rules}",
     settingSaved: "تنظیمات گروه پروکسی ذخیره شد",
     settingSaveFailed: "ذخیره تنظیمات گروه پروکسی ناموفق بود: {message}",
     probeUrl: "نشانی آزمون",

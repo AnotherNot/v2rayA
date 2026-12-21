@@ -50,6 +50,8 @@ test("a member of the second subscription is shown checked and saved with its su
       ],
     },
   });
+  expect(wrapper.get(".v-card-title").text()).toContain("proxy");
+  expect(wrapper.get(".v-card-title").text()).not.toContain("PROXY");
   const checked = wrapper
     .findAll(".v-list-item")
     .filter(
