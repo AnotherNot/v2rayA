@@ -466,25 +466,49 @@ type XHTTPXmux struct {
 	HKeepAlivePeriod int64             `json:"hKeepAlivePeriod,omitempty"`
 }
 
+// XHTTPDownloadSettings is the part of xray-core's StreamConfig that a
+// SplitHTTPConfig "downloadSettings" block uses: a separate download
+// channel with its own network, security and transport settings.
+type XHTTPDownloadSettings struct {
+	Address         interface{}      `json:"address,omitempty"`
+	Port            int              `json:"port,omitempty"`
+	Network         string           `json:"network,omitempty"`
+	Security        string           `json:"security,omitempty"`
+	TLSSettings     *TLSSettings     `json:"tlsSettings,omitempty"`
+	RealitySettings *RealitySettings `json:"realitySettings,omitempty"`
+	XHTTPSettings   *XHTTPSettings   `json:"xhttpSettings,omitempty"`
+	Sockopt         *Sockopt         `json:"sockopt,omitempty"`
+}
+
 type XHTTPSettings struct {
-	Path                 string            `json:"path,omitempty"`
-	Host                 string            `json:"host,omitempty"`
-	Mode                 string            `json:"mode,omitempty"`
-	Headers              map[string]string `json:"headers,omitempty"`
-	XPaddingBytes        *XHTTPRangeConfig `json:"xPaddingBytes,omitempty"`
-	XPaddingObfsMode     bool              `json:"xPaddingObfsMode,omitempty"`
-	XPaddingKey          string            `json:"xPaddingKey,omitempty"`
-	XPaddingHeader       string            `json:"xPaddingHeader,omitempty"`
-	XPaddingPlacement    string            `json:"xPaddingPlacement,omitempty"`
-	XPaddingMethod       string            `json:"xPaddingMethod,omitempty"`
-	NoGRPCHeader         bool              `json:"noGRPCHeader,omitempty"`
-	NoSSEHeader          bool              `json:"noSSEHeader,omitempty"`
-	ScMaxEachPostBytes   *XHTTPRangeConfig `json:"scMaxEachPostBytes,omitempty"`
-	ScMinPostsIntervalMs *XHTTPRangeConfig `json:"scMinPostsIntervalMs,omitempty"`
-	ScMaxBufferedPosts   int64             `json:"scMaxBufferedPosts,omitempty"`
-	ScStreamUpServerSecs *XHTTPRangeConfig `json:"scStreamUpServerSecs,omitempty"`
-	Xmux                 *XHTTPXmux        `json:"xmux,omitempty"`
-	UplinkHTTPMethod     string            `json:"uplinkHTTPMethod,omitempty"`
+	Path                 string                 `json:"path,omitempty"`
+	Host                 string                 `json:"host,omitempty"`
+	Mode                 string                 `json:"mode,omitempty"`
+	Headers              map[string]string      `json:"headers,omitempty"`
+	XPaddingBytes        *XHTTPRangeConfig      `json:"xPaddingBytes,omitempty"`
+	XPaddingObfsMode     bool                   `json:"xPaddingObfsMode,omitempty"`
+	XPaddingKey          string                 `json:"xPaddingKey,omitempty"`
+	XPaddingHeader       string                 `json:"xPaddingHeader,omitempty"`
+	XPaddingPlacement    string                 `json:"xPaddingPlacement,omitempty"`
+	XPaddingMethod       string                 `json:"xPaddingMethod,omitempty"`
+	NoGRPCHeader         bool                   `json:"noGRPCHeader,omitempty"`
+	NoSSEHeader          bool                   `json:"noSSEHeader,omitempty"`
+	ScMaxEachPostBytes   *XHTTPRangeConfig      `json:"scMaxEachPostBytes,omitempty"`
+	ScMinPostsIntervalMs *XHTTPRangeConfig      `json:"scMinPostsIntervalMs,omitempty"`
+	ScMaxBufferedPosts   int64                  `json:"scMaxBufferedPosts,omitempty"`
+	ScStreamUpServerSecs *XHTTPRangeConfig      `json:"scStreamUpServerSecs,omitempty"`
+	Xmux                 *XHTTPXmux             `json:"xmux,omitempty"`
+	UplinkHTTPMethod     string                 `json:"uplinkHTTPMethod,omitempty"`
+	SessionIDPlacement   string                 `json:"sessionIDPlacement,omitempty"`
+	SessionIDKey         string                 `json:"sessionIDKey,omitempty"`
+	SessionIDTable       string                 `json:"sessionIDTable,omitempty"`
+	SessionIDLength      *XHTTPRangeConfig      `json:"sessionIDLength,omitempty"`
+	SeqPlacement         string                 `json:"seqPlacement,omitempty"`
+	SeqKey               string                 `json:"seqKey,omitempty"`
+	UplinkDataPlacement  string                 `json:"uplinkDataPlacement,omitempty"`
+	UplinkDataKey        string                 `json:"uplinkDataKey,omitempty"`
+	UplinkChunkSize      *XHTTPRangeConfig      `json:"uplinkChunkSize,omitempty"`
+	DownloadSettings     *XHTTPDownloadSettings `json:"downloadSettings,omitempty"`
 }
 
 // WireGuard 出站配置
