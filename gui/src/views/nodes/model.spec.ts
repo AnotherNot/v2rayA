@@ -7,7 +7,6 @@ import "@/plugins/dayjs";
 const api = vi.hoisted(() => ({
   getTouch: vi.fn(),
   getNodeLatency: vi.fn(),
-  getHttpLatency: vi.fn(),
   putOutboundConnections: vi.fn(),
 }));
 vi.mock("@/api", () => api);

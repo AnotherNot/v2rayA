@@ -93,13 +93,6 @@ export const getNodeLatency = (whiches: Which[], signal?: AbortSignal) =>
     params: { whiches },
     timeout: timeouts.none,
   });
-export const getHttpLatency = (whiches: Which[]) =>
-  call<{ whiches: Which[] }>({
-    url: "httpLatency",
-    method: "get",
-    params: { whiches },
-    timeout: timeouts.none,
-  });
 export const getHttpSpeed = (whiches: Which[]) =>
   call<{ whiches: Which[] }>({
     url: "httpSpeed",

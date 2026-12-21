@@ -16,7 +16,6 @@ import { noticeState } from "@/composables/useNotify";
 const api = vi.hoisted(() => ({
   getTouch: vi.fn(),
   getNodeLatency: vi.fn(),
-  getHttpLatency: vi.fn(),
   getHttpSpeed: vi.fn(),
   putOutboundConnections: vi.fn(),
   getSharingAddress: vi.fn(),
@@ -65,11 +64,6 @@ beforeEach(async () => {
   api.getNodeLatency.mockResolvedValue({
     whiches: [
       { id: 1, _type: "subscriptionServer", sub: 0, pingLatency: "20ms" },
-    ],
-  });
-  api.getHttpLatency.mockResolvedValue({
-    whiches: [
-      { id: 1, _type: "subscriptionServer", sub: 0, pingLatency: "40ms" },
     ],
   });
   wrapper = mountModel();
