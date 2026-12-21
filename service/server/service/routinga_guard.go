@@ -8,13 +8,19 @@ import (
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 )
 
-// storedRoutingARules returns the rules the user actually saved. The built-in
-// template only stands in for an empty slot in the interface, so treating it
-// as authored rules would block the default proxy group before RoutingA was
-// ever touched.
+// storedRoutingARules returns the rules the user actually saved. When none
+// are saved, the built-in template is only in force while RoutingA is the
+// active rule-port mode; other modes must not block changing the proxy group
+// just because the interface falls back to the template for display.
 func storedRoutingARules() string {
 	var raw string
 	configure.GetRoutingARaw(&raw)
+	if raw != "" {
+		return raw
+	}
+	if configure.GetSettingNotNil().RulePortMode == configure.RoutingAMode {
+		return configure.GetRoutingA()
+	}
 	return raw
 }
 

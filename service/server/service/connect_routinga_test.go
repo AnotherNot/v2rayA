@@ -7,6 +7,33 @@ import (
 	"github.com/v2rayA/v2rayA/db/configure"
 )
 
+func TestDisconnectDefaultProxyRefusesBuiltInRoutingATemplateInRoutingMode(t *testing.T) {
+	useTestDB(t)
+	setting := configure.NewSetting()
+	setting.RulePortMode = configure.RoutingAMode
+	if err := configure.SetSetting(setting); err != nil {
+		t.Fatal(err)
+	}
+	member := configure.NodeRef{TYPE: configure.ServerType, ID: 1}
+	if err := configure.AddConnect(member); err != nil {
+		t.Fatal(err)
+	}
+	err := Disconnect(member, false)
+	if err == nil || !strings.Contains(err.Error(), "proxy") || !strings.Contains(err.Error(), "default: proxy") {
+		t.Fatalf("disconnect error = %v, want built-in default: proxy reference", err)
+	}
+	if got := configure.GetConnectedServersByOutbound("proxy"); got == nil || got.Len() != 1 {
+		t.Fatalf("default proxy member was removed after rejected disconnect: %+v", got)
+	}
+	setting.RulePortMode = configure.AllowlistMode
+	if err := configure.SetSetting(setting); err != nil {
+		t.Fatal(err)
+	}
+	if err := Disconnect(member, false); err != nil {
+		t.Fatalf("disconnect outside RoutingA mode: %v", err)
+	}
+}
+
 func TestDisconnectLastMemberUsedByRoutingA(t *testing.T) {
 	const outbound = "guardgrp"
 	if err := configure.AddOutbound(outbound); err != nil {
