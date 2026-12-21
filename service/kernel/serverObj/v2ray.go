@@ -85,6 +85,19 @@ type V2Ray struct {
 	XmuxHMaxReusableFrom   int    `json:"xmuxHMaxReusableFrom,omitempty"`
 	XmuxHMaxReusableTo     int    `json:"xmuxHMaxReusableTo,omitempty"`
 	XmuxHKeepAlive         int64  `json:"xmuxHKeepAlive,omitempty"`
+	SessionIDPlacement     string `json:"sessionIDPlacement,omitempty"`
+	SessionIDKey           string `json:"sessionIDKey,omitempty"`
+	SessionIDTable         string `json:"sessionIDTable,omitempty"`
+	SessionIDLengthFrom    int    `json:"sessionIDLengthFrom,omitempty"`
+	SessionIDLengthTo      int    `json:"sessionIDLengthTo,omitempty"`
+	SeqPlacement           string `json:"seqPlacement,omitempty"`
+	SeqKey                 string `json:"seqKey,omitempty"`
+	UplinkDataPlacement    string `json:"uplinkDataPlacement,omitempty"`
+	UplinkDataKey          string `json:"uplinkDataKey,omitempty"`
+	UplinkChunkSizeFrom    int    `json:"uplinkChunkSizeFrom,omitempty"`
+	UplinkChunkSizeTo      int    `json:"uplinkChunkSizeTo,omitempty"`
+	DownloadSettings       string `json:"downloadSettings,omitempty"` // JSON-encoded XHTTPDownloadSettings
+	SupportX25519MLKEM768  bool   `json:"supportX25519MLKEM768,omitempty"`
 	MaxEarlyData           string `json:"maxEarlyData,omitempty"`        // WebSocket Early Data 最大字节数
 	EarlyDataHeaderName    string `json:"earlyDataHeaderName,omitempty"` // WebSocket Early Data 头部名称
 	MultiMode              string `json:"multiMode,omitempty"`           // gRPC MultiMode
@@ -109,13 +122,6 @@ func queryInt(u *url.URL, key string) int {
 	return n
 }
 
-// setIntQuery sets an integer URL query parameter only when non-zero.
-func setIntQuery(q *url.Values, key string, val int) {
-	if val != 0 {
-		q.Set(key, strconv.Itoa(val))
-	}
-}
-
 // parse3XuiXHTTPRange parses a range the way the core does (a plain integer
 // or an "a-b" string); ok is false for an empty or unparseable value.
 func parse3XuiXHTTPRange(value string) (from, to int, ok bool) {
@@ -127,6 +133,162 @@ func parse3XuiXHTTPRange(value string) (from, to int, ok bool) {
 		return 0, 0, false
 	}
 	return from, to, true
+}
+
+// xhttpRangeValue formats a range the way xray-core accepts it in JSON and
+// 3x-ui writes it in a share link: "a-b", or a plain number when both ends
+// match.
+func xhttpRangeValue(from, to int) string {
+	if from == to {
+		return strconv.Itoa(from)
+	}
+	return fmt.Sprintf("%d-%d", from, to)
+}
+
+// parseXHTTPDownloadSettings decodes the JSON-encoded downloadSettings block
+// stored on V2Ray. Empty, malformed or empty-object input yields nil.
+func parseXHTTPDownloadSettings(raw string) *coreObj.XHTTPDownloadSettings {
+	if raw == "" {
+		return nil
+	}
+	var ds coreObj.XHTTPDownloadSettings
+	if err := jsoniter.UnmarshalFromString(raw, &ds); err != nil {
+		return nil
+	}
+	b, err := jsoniter.Marshal(ds)
+	if err != nil || string(b) == "{}" {
+		return nil
+	}
+	return &ds
+}
+
+// build3XuiXHTTPExtra builds the "extra" JSON blob 3x-ui puts into an XHTTP
+// share link: the xray-core field names of the settings that are not already
+// top-level query parameters. It mirrors 3x-ui's buildXhttpExtra, including
+// the legacy sessionPlacement/sessionKey aliases and dropping a "host" entry
+// from headers (host is a top-level parameter).
+func build3XuiXHTTPExtra(v *V2Ray) map[string]interface{} {
+	extra := map[string]interface{}{}
+	if v.XHTTPMode != "" {
+		extra["mode"] = v.XHTTPMode
+	}
+	if v.XPaddingBytesFrom != 0 || v.XPaddingBytesTo != 0 {
+		extra["xPaddingBytes"] = xhttpRangeValue(v.XPaddingBytesFrom, v.XPaddingBytesTo)
+	}
+	if v.XPaddingObfsMode {
+		extra["xPaddingObfsMode"] = true
+		if v.XPaddingKey != "" {
+			extra["xPaddingKey"] = v.XPaddingKey
+		}
+		if v.XPaddingHeader != "" {
+			extra["xPaddingHeader"] = v.XPaddingHeader
+		}
+		if v.XPaddingPlacement != "" {
+			extra["xPaddingPlacement"] = v.XPaddingPlacement
+		}
+		if v.XPaddingMethod != "" {
+			extra["xPaddingMethod"] = v.XPaddingMethod
+		}
+	}
+	if v.UplinkHTTPMethod != "" {
+		extra["uplinkHTTPMethod"] = v.UplinkHTTPMethod
+	}
+	if v.SessionIDPlacement != "" {
+		extra["sessionIDPlacement"] = v.SessionIDPlacement
+		extra["sessionPlacement"] = v.SessionIDPlacement
+	}
+	if v.SessionIDKey != "" {
+		extra["sessionIDKey"] = v.SessionIDKey
+		extra["sessionKey"] = v.SessionIDKey
+	}
+	if v.SessionIDTable != "" {
+		extra["sessionIDTable"] = v.SessionIDTable
+	}
+	if v.SessionIDLengthFrom != 0 || v.SessionIDLengthTo != 0 {
+		extra["sessionIDLength"] = xhttpRangeValue(v.SessionIDLengthFrom, v.SessionIDLengthTo)
+	}
+	if v.SeqPlacement != "" {
+		extra["seqPlacement"] = v.SeqPlacement
+	}
+	if v.SeqKey != "" {
+		extra["seqKey"] = v.SeqKey
+	}
+	if v.UplinkDataPlacement != "" {
+		extra["uplinkDataPlacement"] = v.UplinkDataPlacement
+	}
+	if v.UplinkDataKey != "" {
+		extra["uplinkDataKey"] = v.UplinkDataKey
+	}
+	if v.UplinkChunkSizeFrom != 0 || v.UplinkChunkSizeTo != 0 {
+		extra["uplinkChunkSize"] = xhttpRangeValue(v.UplinkChunkSizeFrom, v.UplinkChunkSizeTo)
+	}
+	// xray-core's own defaults are redundant on the wire; 3x-ui filters them
+	// so old panels do not reintroduce a known DPI fingerprint.
+	if v.ScMaxEachPostBytesFrom != 0 || v.ScMaxEachPostBytesTo != 0 {
+		if value := xhttpRangeValue(v.ScMaxEachPostBytesFrom, v.ScMaxEachPostBytesTo); value != "1000000" {
+			extra["scMaxEachPostBytes"] = value
+		}
+	}
+	if v.ScMinPostsIntervalFrom != 0 || v.ScMinPostsIntervalTo != 0 {
+		if value := xhttpRangeValue(v.ScMinPostsIntervalFrom, v.ScMinPostsIntervalTo); value != "30" {
+			extra["scMinPostsIntervalMs"] = value
+		}
+	}
+	if v.ScMaxBufferedPosts > 0 {
+		extra["scMaxBufferedPosts"] = v.ScMaxBufferedPosts
+	}
+	if v.ScStreamUpServerFrom != 0 || v.ScStreamUpServerTo != 0 {
+		extra["scStreamUpServerSecs"] = xhttpRangeValue(v.ScStreamUpServerFrom, v.ScStreamUpServerTo)
+	}
+	if v.NoGRPCHeader {
+		extra["noGRPCHeader"] = true
+	}
+	if v.NoSSEHeader {
+		extra["noSSEHeader"] = true
+	}
+	xmux := map[string]interface{}{}
+	if v.XmuxMaxConcurFrom != 0 || v.XmuxMaxConcurTo != 0 {
+		xmux["maxConcurrency"] = xhttpRangeValue(v.XmuxMaxConcurFrom, v.XmuxMaxConcurTo)
+	}
+	if v.XmuxMaxConnFrom != 0 || v.XmuxMaxConnTo != 0 {
+		xmux["maxConnections"] = xhttpRangeValue(v.XmuxMaxConnFrom, v.XmuxMaxConnTo)
+	}
+	if v.XmuxCMaxReuseFrom != 0 || v.XmuxCMaxReuseTo != 0 {
+		xmux["cMaxReuseTimes"] = xhttpRangeValue(v.XmuxCMaxReuseFrom, v.XmuxCMaxReuseTo)
+	}
+	if v.XmuxHMaxReqFrom != 0 || v.XmuxHMaxReqTo != 0 {
+		xmux["hMaxRequestTimes"] = xhttpRangeValue(v.XmuxHMaxReqFrom, v.XmuxHMaxReqTo)
+	}
+	if v.XmuxHMaxReusableFrom != 0 || v.XmuxHMaxReusableTo != 0 {
+		xmux["hMaxReusableSecs"] = xhttpRangeValue(v.XmuxHMaxReusableFrom, v.XmuxHMaxReusableTo)
+	}
+	if v.XmuxHKeepAlive != 0 {
+		xmux["hKeepAlivePeriod"] = v.XmuxHKeepAlive
+	}
+	if len(xmux) > 0 {
+		extra["xmux"] = xmux
+	}
+	if v.XHTTPHeaders != "" {
+		var headers map[string]string
+		if err := jsoniter.UnmarshalFromString(v.XHTTPHeaders, &headers); err == nil {
+			out := map[string]string{}
+			for k, val := range headers {
+				if strings.EqualFold(k, "host") {
+					continue
+				}
+				out[k] = val
+			}
+			if len(out) > 0 {
+				extra["headers"] = out
+			}
+		}
+	}
+	if !strings.EqualFold(v.XHTTPMode, "stream-one") {
+		if ds := parseXHTTPDownloadSettings(v.DownloadSettings); ds != nil {
+			extra["downloadSettings"] = ds
+		}
+	}
+	return extra
 }
 
 // apply3XuiXHTTPParams fills the XHTTP fields from the parameter scheme
@@ -146,6 +308,47 @@ func apply3XuiXHTTPParams(data *V2Ray, q url.Values) {
 	if data.XPaddingBytesFrom == 0 && data.XPaddingBytesTo == 0 {
 		if from, to, ok := parse3XuiXHTTPRange(q.Get("x_padding_bytes")); ok {
 			data.XPaddingBytesFrom, data.XPaddingBytesTo = from, to
+		}
+	}
+	// 3x-ui accepts these as flat query parameters too; the extra blob
+	// fills whatever the link did not carry directly.
+	flatSessionPlacement := q.Get("sessionIDPlacement")
+	if flatSessionPlacement == "" {
+		flatSessionPlacement = q.Get("sessionPlacement")
+	}
+	if data.SessionIDPlacement == "" {
+		data.SessionIDPlacement = flatSessionPlacement
+	}
+	flatSessionKey := q.Get("sessionIDKey")
+	if flatSessionKey == "" {
+		flatSessionKey = q.Get("sessionKey")
+	}
+	if data.SessionIDKey == "" {
+		data.SessionIDKey = flatSessionKey
+	}
+	if data.SessionIDTable == "" {
+		data.SessionIDTable = q.Get("sessionIDTable")
+	}
+	if data.SessionIDLengthFrom == 0 && data.SessionIDLengthTo == 0 {
+		if from, to, ok := parse3XuiXHTTPRange(q.Get("sessionIDLength")); ok {
+			data.SessionIDLengthFrom, data.SessionIDLengthTo = from, to
+		}
+	}
+	if data.SeqPlacement == "" {
+		data.SeqPlacement = q.Get("seqPlacement")
+	}
+	if data.SeqKey == "" {
+		data.SeqKey = q.Get("seqKey")
+	}
+	if data.UplinkDataPlacement == "" {
+		data.UplinkDataPlacement = q.Get("uplinkDataPlacement")
+	}
+	if data.UplinkDataKey == "" {
+		data.UplinkDataKey = q.Get("uplinkDataKey")
+	}
+	if data.UplinkChunkSizeFrom == 0 && data.UplinkChunkSizeTo == 0 {
+		if from, to, ok := parse3XuiXHTTPRange(q.Get("uplinkChunkSize")); ok {
+			data.UplinkChunkSizeFrom, data.UplinkChunkSizeTo = from, to
 		}
 	}
 	extra := q.Get("extra")
@@ -237,6 +440,48 @@ func apply3XuiXHTTPParams(data *V2Ray, q url.Values) {
 	if data.UplinkHTTPMethod == "" {
 		data.UplinkHTTPMethod = get("uplinkHTTPMethod")
 	}
+	if data.SessionIDPlacement == "" {
+		data.SessionIDPlacement = get("sessionIDPlacement")
+		if data.SessionIDPlacement == "" {
+			data.SessionIDPlacement = get("sessionPlacement")
+		}
+	}
+	if data.SessionIDKey == "" {
+		data.SessionIDKey = get("sessionIDKey")
+		if data.SessionIDKey == "" {
+			data.SessionIDKey = get("sessionKey")
+		}
+	}
+	if data.SessionIDTable == "" {
+		data.SessionIDTable = get("sessionIDTable")
+	}
+	if data.SessionIDLengthFrom == 0 && data.SessionIDLengthTo == 0 {
+		if from, to, ok := parse3XuiXHTTPRange(get("sessionIDLength")); ok {
+			data.SessionIDLengthFrom, data.SessionIDLengthTo = from, to
+		}
+	}
+	if data.SeqPlacement == "" {
+		data.SeqPlacement = get("seqPlacement")
+	}
+	if data.SeqKey == "" {
+		data.SeqKey = get("seqKey")
+	}
+	if data.UplinkDataPlacement == "" {
+		data.UplinkDataPlacement = get("uplinkDataPlacement")
+	}
+	if data.UplinkDataKey == "" {
+		data.UplinkDataKey = get("uplinkDataKey")
+	}
+	if data.UplinkChunkSizeFrom == 0 && data.UplinkChunkSizeTo == 0 {
+		if from, to, ok := parse3XuiXHTTPRange(get("uplinkChunkSize")); ok {
+			data.UplinkChunkSizeFrom, data.UplinkChunkSizeTo = from, to
+		}
+	}
+	if data.DownloadSettings == "" {
+		if ds := gjson.Get(extra, "downloadSettings"); ds.IsObject() {
+			data.DownloadSettings = ds.Raw
+		}
+	}
 }
 
 func NewV2Ray(link string) (ServerObj, error) {
@@ -302,6 +547,9 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 		Key:                  u.Query().Get("key"),
 		V:                    vless,
 		Protocol:             "vless",
+	}
+	if supportMLKEM, err := strconv.ParseBool(u.Query().Get("support-x25519mlkem768")); err == nil {
+		data.SupportX25519MLKEM768 = supportMLKEM
 	}
 	if data.Net == "" {
 		data.Net = "tcp"
@@ -510,6 +758,7 @@ func normalizeVmessFields(m map[string]interface{}) {
 		}
 	}
 	coerceStringField("xhttpHeaders")
+	coerceStringField("downloadSettings")
 	coerceStringField("multiMode")
 	coerceStringField("permitWithoutStream")
 	// v2rayN writes port and aid as strings; many other exporters write
@@ -739,17 +988,24 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 			}
 		case "xhttp":
 			xs := &coreObj.XHTTPSettings{
-				Path:              v.Path,
-				Host:              v.Host,
-				Mode:              v.XHTTPMode,
-				NoGRPCHeader:      v.NoGRPCHeader,
-				NoSSEHeader:       v.NoSSEHeader,
-				XPaddingObfsMode:  v.XPaddingObfsMode,
-				XPaddingKey:       v.XPaddingKey,
-				XPaddingHeader:    v.XPaddingHeader,
-				XPaddingPlacement: v.XPaddingPlacement,
-				XPaddingMethod:    v.XPaddingMethod,
-				UplinkHTTPMethod:  v.UplinkHTTPMethod,
+				Path:                v.Path,
+				Host:                v.Host,
+				Mode:                v.XHTTPMode,
+				NoGRPCHeader:        v.NoGRPCHeader,
+				NoSSEHeader:         v.NoSSEHeader,
+				XPaddingObfsMode:    v.XPaddingObfsMode,
+				XPaddingKey:         v.XPaddingKey,
+				XPaddingHeader:      v.XPaddingHeader,
+				XPaddingPlacement:   v.XPaddingPlacement,
+				XPaddingMethod:      v.XPaddingMethod,
+				UplinkHTTPMethod:    v.UplinkHTTPMethod,
+				SessionIDPlacement:  v.SessionIDPlacement,
+				SessionIDKey:        v.SessionIDKey,
+				SessionIDTable:      v.SessionIDTable,
+				SeqPlacement:        v.SeqPlacement,
+				SeqKey:              v.SeqKey,
+				UplinkDataPlacement: v.UplinkDataPlacement,
+				UplinkDataKey:       v.UplinkDataKey,
 			}
 			// Parse custom headers
 			if v.XHTTPHeaders != "" {
@@ -781,6 +1037,16 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 			}
 			if from, to := int32(v.XPaddingBytesFrom), int32(v.XPaddingBytesTo); (from != 0 || to != 0) && min(from, to) >= 0 {
 				xs.XPaddingBytes = &coreObj.XHTTPRangeConfig{From: from, To: to}
+			}
+			if from, to := int32(v.SessionIDLengthFrom), int32(v.SessionIDLengthTo); (from != 0 || to != 0) && min(from, to) > 0 {
+				xs.SessionIDLength = &coreObj.XHTTPRangeConfig{From: from, To: to}
+			}
+			if from, to := int32(v.UplinkChunkSizeFrom), int32(v.UplinkChunkSizeTo); (from != 0 || to != 0) && min(from, to) >= 0 {
+				xs.UplinkChunkSize = &coreObj.XHTTPRangeConfig{From: from, To: to}
+			}
+			// xray-core refuses downloadSettings together with stream-one.
+			if !strings.EqualFold(v.XHTTPMode, "stream-one") {
+				xs.DownloadSettings = parseXHTTPDownloadSettings(v.DownloadSettings)
 			}
 			// Xmux
 			xmux := &coreObj.XHTTPXmux{HKeepAlivePeriod: v.XmuxHKeepAlive}
@@ -925,53 +1191,31 @@ func (v *V2Ray) ExportToURL() string {
 		case "xhttp":
 			setValue(&query, "path", v.Path)
 			setValue(&query, "host", v.Host)
-			setValue(&query, "xhttpMode", v.XHTTPMode)
-			if v.XHTTPHeaders != "" {
-				setValue(&query, "xhttpHeaders", v.XHTTPHeaders)
+			setValue(&query, "mode", v.XHTTPMode)
+			if v.XPaddingBytesFrom != 0 || v.XPaddingBytesTo != 0 {
+				setValue(&query, "x_padding_bytes", xhttpRangeValue(v.XPaddingBytesFrom, v.XPaddingBytesTo))
 			}
-			if v.NoGRPCHeader {
-				setValue(&query, "noGRPCHeader", "true")
-			}
-			if v.NoSSEHeader {
-				setValue(&query, "noSSEHeader", "true")
-			}
-			if v.UplinkHTTPMethod != "" {
-				setValue(&query, "uplinkHTTPMethod", v.UplinkHTTPMethod)
-			}
-			setIntQuery(&query, "scMaxEachPostBytesFrom", v.ScMaxEachPostBytesFrom)
-			setIntQuery(&query, "scMaxEachPostBytesTo", v.ScMaxEachPostBytesTo)
-			setIntQuery(&query, "scMinPostsIntervalFrom", v.ScMinPostsIntervalFrom)
-			setIntQuery(&query, "scMinPostsIntervalTo", v.ScMinPostsIntervalTo)
-			setIntQuery(&query, "scMaxBufferedPosts", v.ScMaxBufferedPosts)
-			setIntQuery(&query, "scStreamUpServerFrom", v.ScStreamUpServerFrom)
-			setIntQuery(&query, "scStreamUpServerTo", v.ScStreamUpServerTo)
-			setIntQuery(&query, "xPaddingBytesFrom", v.XPaddingBytesFrom)
-			setIntQuery(&query, "xPaddingBytesTo", v.XPaddingBytesTo)
-			if v.XPaddingObfsMode {
-				setValue(&query, "xPaddingObfsMode", "true")
-			}
-			setValue(&query, "xPaddingKey", v.XPaddingKey)
-			setValue(&query, "xPaddingHeader", v.XPaddingHeader)
-			setValue(&query, "xPaddingPlacement", v.XPaddingPlacement)
-			setValue(&query, "xPaddingMethod", v.XPaddingMethod)
-			setIntQuery(&query, "xmuxMaxConcurFrom", v.XmuxMaxConcurFrom)
-			setIntQuery(&query, "xmuxMaxConcurTo", v.XmuxMaxConcurTo)
-			setIntQuery(&query, "xmuxMaxConnFrom", v.XmuxMaxConnFrom)
-			setIntQuery(&query, "xmuxMaxConnTo", v.XmuxMaxConnTo)
-			setIntQuery(&query, "xmuxCMaxReuseFrom", v.XmuxCMaxReuseFrom)
-			setIntQuery(&query, "xmuxCMaxReuseTo", v.XmuxCMaxReuseTo)
-			setIntQuery(&query, "xmuxHMaxReqFrom", v.XmuxHMaxReqFrom)
-			setIntQuery(&query, "xmuxHMaxReqTo", v.XmuxHMaxReqTo)
-			setIntQuery(&query, "xmuxHMaxReusableFrom", v.XmuxHMaxReusableFrom)
-			setIntQuery(&query, "xmuxHMaxReusableTo", v.XmuxHMaxReusableTo)
-			if v.XmuxHKeepAlive != 0 {
-				setValue(&query, "xmuxHKeepAlive", strconv.FormatInt(v.XmuxHKeepAlive, 10))
+			if extra := build3XuiXHTTPExtra(v); len(extra) > 0 {
+				if b, err := jsoniter.Marshal(extra); err == nil {
+					setValue(&query, "extra", string(b))
+				}
 			}
 		}
 		// A shared link that drops the encryption builds a tunnel the server
-		// cannot read. "none" is the default, so only a real value is written.
-		if v.Encryption != "" && v.Encryption != "none" {
+		// cannot read. 3x-ui always writes encryption for XHTTP links (as
+		// "none" when the tunnel is unencrypted); other transports keep the
+		// default omitted and only carry a real value.
+		if strings.EqualFold(v.Net, "xhttp") {
+			encryption := v.Encryption
+			if encryption == "" {
+				encryption = "none"
+			}
+			setValue(&query, "encryption", encryption)
+		} else if v.Encryption != "" && v.Encryption != "none" {
 			setValue(&query, "encryption", v.Encryption)
+		}
+		if v.SupportX25519MLKEM768 {
+			setValue(&query, "support-x25519mlkem768", "true")
 		}
 		if v.TLS != "none" {
 			setValue(&query, "flow", v.Flow)
