@@ -59,6 +59,8 @@ export default {
     balanced: "자동 (멤버 {n}개)",
     switchNode: "전환",
     proxyGroup: "프록시 그룹",
+    proxyGroupHelp:
+      "{proxy} 그룹은 RoutingA에서 {defaultRule}에 해당합니다. 그룹 이름은 대소문자를 구분하며 저장된 그대로 표시됩니다. 메뉴는 표시하고 편집할 그룹만 바꾸며, 트래픽 경로는 분할 모드와 RoutingA가 결정합니다.",
     editGroup: "노드 추가/삭제",
     autoFastest: "자동 (최저 지연 시간)",
     emptyGroup: "이 그룹에 노드가 없습니다",
@@ -593,6 +595,15 @@ export default {
       moveDown: "아래로 이동",
       actions: "항목 작업",
       raw: "인식할 수 없는 문법입니다. 텍스트 편집기에 원문을 보존합니다.",
+      noConnectedServers: "연결된 서버 없음",
+      connectedServers: "연결된 서버: {n}개",
+      customOutbound: "사용자 지정 아웃바운드",
+      invalidGroupName: "잘못된 이름",
+      invalidRuleOutbounds: "규칙이 사용할 수 없는 아웃바운드를 참조합니다:",
+      groupEmpty: '"{outbound}" 그룹에 연결된 서버가 없습니다.',
+      groupInvalid:
+        '"{outbound}" 그룹 이름이 잘못되었습니다. 영문자, 숫자, 밑줄만 사용하고 영문자로 시작하며 10자 이하여야 합니다.',
+      groupMissing: '"{outbound}" 아웃바운드가 없습니다.',
     },
     loading: "규칙 불러오는 중",
     resetDefault: "기본값 복원",
@@ -641,6 +652,7 @@ export default {
       "이 RoutingA 구성에는 더 이상 사용되지 않는 인바운드 정의가 있습니다. 생성된 구성에는 해당 인바운드 포트가 포함되지 않습니다. 계속 저장하시겠습니까?",
     savedWithWarning: "경고와 함께 RoutingA 저장됨: {warning}",
     saveFailed: "RoutingA 저장 실패: {message}",
+    saveBlocked: "RoutingA 저장 실패: {message}",
   },
   outbound: {
     addMessage: "추가할 프록시 그룹 이름을 입력하세요:",
@@ -648,8 +660,15 @@ export default {
       '프록시 그룹 "{outboundName}"을(를) 삭제하시겠습니까? 해당 그룹의 노드 연결이 해제됩니다. 이 작업은 취소할 수 없습니다.',
     added: "프록시 그룹 추가됨",
     addFailed: "프록시 그룹 추가 실패: {message}",
+    nameRequired: "프록시 그룹 이름을 입력하세요.",
+    nameInvalid:
+      "영문자, 숫자, 밑줄만 사용하고 영문자로 시작하며 10자 이하여야 합니다.",
+    nameReserved: "proxy, direct, block 이름은 예약되어 있습니다.",
+    nameDuplicate: "같은 이름의 프록시 그룹이 이미 있습니다.",
     deleted: "프록시 그룹 삭제됨",
     deleteFailed: "프록시 그룹 {group} 삭제 실패: {message}",
+    deleteUsedInRoutingA:
+      '프록시 그룹 "{group}"은(는) RoutingA에서 사용 중이라 삭제할 수 없습니다: {rules}',
     settingSaved: "프록시 그룹 설정 저장됨",
     settingSaveFailed: "프록시 그룹 설정 저장 실패: {message}",
     probeUrl: "탐색 URL",

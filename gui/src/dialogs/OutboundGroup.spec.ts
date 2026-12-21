@@ -25,6 +25,8 @@ test("a group that fails to load closes instead of offering the defaults for sav
   wrapper = mountWithApp(OutboundGroup, { props: { outbound: "proxy" } });
   await flushPromises();
 
+  expect(wrapper.get(".v-card-title").text()).toContain("proxy");
+  expect(wrapper.get(".v-card-title").text()).not.toContain("PROXY");
   // Saving the defaults over a group whose real settings never loaded would
   // replace a working probe URL and interval with empty strings.
   expect(vi.mocked(putOutbound)).not.toHaveBeenCalled();

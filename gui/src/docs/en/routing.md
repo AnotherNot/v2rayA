@@ -26,7 +26,7 @@ ip(geoip:private, geoip:cn) -> direct
 
 ## Outbounds
 
-`proxy`, `direct` and `block` are built in. Every other proxy group is an outbound under its own name once it has a connected member; the rules fail to apply otherwise. A SOCKS or HTTP server outside v2rayA is declared once and used like a group (an `ext:` file goes into the rule-data directory):
+`proxy`, `direct` and `block` are built in. Every other proxy group is an outbound under its own name once it has a connected member; the rules fail to apply otherwise. Group names are case-sensitive and shown exactly as stored; the RoutingA form lists every group, but a group with no connected servers or a legacy name that does not follow the name rule cannot be selected, and saving rules that reference such a group or a missing outbound is refused. A group referenced by `default:` or a rule cannot be deleted. A SOCKS or HTTP server outside v2rayA is declared once and used like a group (an `ext:` file goes into the rule-data directory):
 
 ```
 outbound: office = socks(address: 192.168.1.10, port: 1080)

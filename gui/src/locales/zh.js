@@ -57,6 +57,8 @@ export default {
     balanced: "自动（{n} 个成员）",
     switchNode: "选择节点",
     proxyGroup: "代理组",
+    proxyGroupHelp:
+      "分组 {proxy} 对应 RoutingA 中的 {defaultRule}。分组名称区分大小写，并按原样显示。菜单只切换当前显示和编辑的分组；流量路由由分流模式或 RoutingA 决定。",
     editGroup: "增删节点",
     autoFastest: "自动（延迟最低）",
     emptyGroup: "此分组没有节点",
@@ -580,6 +582,15 @@ export default {
       moveDown: "下移",
       actions: "条目操作",
       raw: "无法识别此语法，已在文本编辑器中保留原文。",
+      noConnectedServers: "没有已连接的服务器",
+      connectedServers: "已连接的服务器：{n}",
+      customOutbound: "自定义出口",
+      invalidGroupName: "名称无效",
+      invalidRuleOutbounds: "规则引用了不可用的出口：",
+      groupEmpty: '分组 "{outbound}" 没有已连接的服务器。',
+      groupInvalid:
+        '分组 "{outbound}" 的名称无效。请使用英文字母、数字和下划线，以字母开头，最多 10 个字符。',
+      groupMissing: '出口 "{outbound}" 不存在。',
     },
     loading: "正在加载规则",
     resetDefault: "恢复默认",
@@ -628,6 +639,7 @@ export default {
       "当前 RoutingA 配置包含已弃用的入站定义，生成的配置将不会包含这些入站端口。是否继续保存？",
     savedWithWarning: "RoutingA 已保存，但有警告：{warning}",
     saveFailed: "无法保存 RoutingA：{message}",
+    saveBlocked: "无法保存 RoutingA：{message}",
   },
   outbound: {
     addMessage: "请输入你想要添加的代理分组名称：",
@@ -635,8 +647,15 @@ export default {
       '确定删除代理分组 "{outboundName}"？其中的节点将断开，此操作不可撤销。',
     added: "代理分组已添加",
     addFailed: "无法添加代理分组：{message}",
+    nameRequired: "请输入代理分组名称。",
+    nameInvalid:
+      "只能使用英文字母、数字和下划线，须以字母开头，最多 10 个字符。",
+    nameReserved: "proxy、direct 和 block 是保留名称。",
+    nameDuplicate: "已存在同名代理分组。",
     deleted: "代理分组已删除",
     deleteFailed: "无法删除代理分组 {group}：{message}",
+    deleteUsedInRoutingA:
+      '代理分组 "{group}" 正在 RoutingA 中使用，无法删除：{rules}',
     settingSaved: "代理分组设置已保存",
     settingSaveFailed: "无法保存代理分组设置：{message}",
     probeUrl: "探测 URL",

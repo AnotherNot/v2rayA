@@ -14,6 +14,7 @@ import {
 import { closeAllNotices, noticeState } from "@/composables/useNotify";
 import DialogHost from "@/components/hosts/DialogHost.vue";
 import en from "@/locales/en";
+import { useAppStore } from "@/stores/app";
 import RoutingA from "./RoutingA.vue";
 import RuleDialog from "./routingA/RuleDialog.vue";
 import { template } from "./routingA/template";
@@ -33,6 +34,14 @@ const respond = async (answer: boolean) => {
   closeDialog(dialogState.stack.at(-1)!.id, answer);
   await flushPromises();
 };
+const mountDialog = async () => {
+  const wrapper = mountWithApp(RoutingA);
+  useAppStore().connectedServer = [
+    { _type: "server", id: 1, outbound: "proxy" },
+  ];
+  await flushPromises();
+  return wrapper;
+};
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
@@ -49,8 +58,7 @@ afterEach(() => {
 
 describe("RoutingA dialog", () => {
   test("loads, highlights and saves rules verbatim without confirming comments", async () => {
-    const wrapper = mountWithApp(RoutingA);
-    await flushPromises();
+    const wrapper = await mountDialog();
     const editor = await textView(wrapper);
     expect(editor.element.value).toBe(rules);
     expect(wrapper.get(".routing-editor .tok-keyword").text()).toBe("default:");
@@ -64,8 +72,7 @@ describe("RoutingA dialog", () => {
   });
 
   test("marks bad lines after debounce but lets the backend judge on save", async () => {
-    const wrapper = mountWithApp(RoutingA);
-    await flushPromises();
+    const wrapper = await mountDialog();
     const editor = await textView(wrapper);
     vi.useFakeTimers();
     await editor.setValue("default: proxy\nbad rule");
@@ -84,8 +91,7 @@ describe("RoutingA dialog", () => {
   test("shows raw backend errors safely and clears them on the next edit", async () => {
     const error = "invalid RoutingA rules: [error] table[1] <bad>";
     api.putRoutingA.mockRejectedValueOnce(new Error(error));
-    const wrapper = mountWithApp(RoutingA);
-    await flushPromises();
+    const wrapper = await mountDialog();
     await button(wrapper, en.operations.save).trigger("click");
     await flushPromises();
     expect(wrapper.get('[data-testid="routing-error"]').text()).toBe(error);
@@ -96,8 +102,7 @@ describe("RoutingA dialog", () => {
   });
 
   test("confirms reset and unsaved close without changing text on cancellation", async () => {
-    const wrapper = mountWithApp(RoutingA);
-    await flushPromises();
+    const wrapper = await mountDialog();
     const editor = await textView(wrapper);
     await button(wrapper, en.routingA.resetDefault).trigger("click");
     await respond(false);
@@ -117,8 +122,7 @@ describe("RoutingA dialog", () => {
 
   test("inserts a reference example at the caret and remembers panel visibility", async () => {
     localStorage.setItem("routingA.reference", "true");
-    const wrapper = mountWithApp(RoutingA);
-    await flushPromises();
+    const wrapper = await mountDialog();
     const editor = await textView(wrapper);
     editor.element.setSelectionRange(rules.length, rules.length);
     await wrapper
@@ -140,8 +144,7 @@ describe("RoutingA dialog", () => {
   });
 
   test("supports indentation, tabs, current line and keyboard save", async () => {
-    const wrapper = mountWithApp(RoutingA);
-    await flushPromises();
+    const wrapper = await mountDialog();
     const editor = await textView(wrapper);
     await editor.setValue("  default: proxy");
     editor.element.setSelectionRange(
@@ -163,8 +166,7 @@ describe("RoutingA dialog", () => {
   test("still confirms deprecated inbounds after dismissing their warning", async () => {
     api.getRoutingA.mockResolvedValue({ routingA: "inbound (socks, 1080)" });
     api.putRoutingA.mockResolvedValue({ warning: "Deprecated inbound" });
-    const wrapper = mountWithApp(RoutingA);
-    await flushPromises();
+    const wrapper = await mountDialog();
     await wrapper.get(".v-alert__close button").trigger("click");
     await button(wrapper, en.operations.save).trigger("click");
     expect(api.putRoutingA).not.toHaveBeenCalled();
@@ -202,8 +204,7 @@ describe("RoutingA dialog", () => {
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
-    const wrapper = mountWithApp(RoutingA);
-    await flushPromises();
+    const wrapper = await mountDialog();
     await button(wrapper, en.routingA.export).trigger("click");
     const blob = create.mock.calls[0][0];
     const anchor = click.mock.instances[0];
@@ -237,5 +238,36 @@ describe("RoutingA dialog", () => {
     expect(wrapper.emitted("close")).toEqual([[]]);
     expect(api.putRoutingA).not.toHaveBeenCalled();
     expect(noticeState.current?.text).toBe("Offline");
+  });
+
+  test("blocks saving when the default or a rule group has no connected servers", async () => {
+    api.getRoutingA.mockResolvedValue({
+      routingA: "default: empty\ndomain(full: example.com) -> empty\n",
+    });
+    const wrapper = mountWithApp(RoutingA);
+    useAppStore().setOutbounds(["proxy", "empty"]);
+    await flushPromises();
+    expect(
+      wrapper.get('[data-testid="routing-default-warning"]').text(),
+    ).toContain("empty");
+    expect(
+      wrapper.get('[data-testid="routing-rules-warning"]').text(),
+    ).toContain("empty");
+    expect(
+      button(wrapper, en.operations.save).attributes("disabled"),
+    ).toBeDefined();
+    await button(wrapper, en.operations.save).trigger("click");
+    await flushPromises();
+    expect(api.putRoutingA).not.toHaveBeenCalled();
+
+    const editor = await textView(wrapper);
+    expect(
+      wrapper.get('[data-testid="routing-text-warning"]').text(),
+    ).toContain("empty");
+    await editor.trigger("keydown", { key: "s", ctrlKey: true });
+    await flushPromises();
+    expect(api.putRoutingA).not.toHaveBeenCalled();
+    expect(noticeState.current?.kind).toBe("warning");
+    expect(noticeState.current?.text).toContain("empty");
   });
 });

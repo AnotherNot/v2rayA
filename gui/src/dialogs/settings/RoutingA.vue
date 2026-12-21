@@ -14,10 +14,12 @@ import { deleteRoutingSource, getRoutingSource, putRoutingSource } from "@/api";
 import { errorText } from "@/api/errors";
 import type { RoutingSource } from "@/api/types";
 import { useConfirm, useNotify, useUnsavedGuard } from "@/composables";
+import { useAppStore } from "@/stores/app";
 import RuleSource from "./RuleSource.vue";
 import RoutingEditor from "./routingA/RoutingEditor.vue";
 import RoutingReference from "./routingA/RoutingReference.vue";
 import RoutingForm from "./routingA/RoutingForm.vue";
+import { outboundIssuesForText, type OutboundIssue } from "./routingA/rules";
 import { template } from "./routingA/template";
 import { presets } from "./routingA/presets";
 
@@ -41,6 +43,7 @@ const templateGroups = computed(() => [
 const { width } = useDisplay();
 const confirm = useConfirm();
 const notify = useNotify();
+const store = useAppStore();
 const routingA = ref("");
 const original = ref("");
 const routingSource = ref<RoutingSource | null>(null);
@@ -71,6 +74,21 @@ const hasInboundDef = computed(() =>
   routingA.value.split("\n").some((line) => /^\s*inbound\s*\(/.test(line)),
 );
 const busy = computed(() => loading.value || saving.value || confirming.value);
+const issues = computed(() =>
+  outboundIssuesForText(routingA.value, {
+    outbounds: store.outbounds,
+    connected: store.connectedServer,
+  }),
+);
+function issueText(issue: OutboundIssue) {
+  const key =
+    issue.reason === "empty"
+      ? "routingA.form.groupEmpty"
+      : issue.reason === "invalid"
+        ? "routingA.form.groupInvalid"
+        : "routingA.form.groupMissing";
+  return t(key, { outbound: issue.outbound });
+}
 watch(routingA, () => {
   backendError.value = "";
   warningDismissed.value = false;
@@ -240,6 +258,14 @@ async function reset() {
 }
 async function save() {
   if (busy.value) return;
+  if (issues.value.length) {
+    notify.warning(
+      t("routingA.saveBlocked", {
+        message: issues.value.map(issueText).join(" "),
+      }),
+    );
+    return;
+  }
   saving.value = true;
   try {
     if (
@@ -366,6 +392,18 @@ async function save() {
         :import-source="importFromSource"
         :clear-source="clearSource"
       />
+      <v-alert
+        v-if="view === 'text' && issues.length"
+        type="warning"
+        variant="tonal"
+        density="compact"
+        class="md3-body-small mb-4"
+        data-testid="routing-text-warning"
+      >
+        <div v-for="(issue, index) in issues" :key="index">
+          {{ issueText(issue) }}
+        </div>
+      </v-alert>
       <div
         class="routing-layout"
         :class="{ 'routing-layout--wide': wide && showReference }"
@@ -437,7 +475,7 @@ async function save() {
         color="primary"
         variant="flat"
         :loading="saving"
-        :disabled="loading || confirming"
+        :disabled="loading || confirming || issues.length > 0"
         @click="save"
         >{{ t("operations.save") }}</v-btn
       >

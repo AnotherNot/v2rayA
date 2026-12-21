@@ -30,6 +30,8 @@ Os nós são usados por meio de grupos de proxy. O grupo `proxy` sempre existe; 
 
 As regras de roteamento usam os nomes dos grupos como saídas: `proxy` por padrão, e qualquer outro grupo pelo próprio nome assim que tiver um membro conectado.
 
+O menu de grupos só alterna qual grupo é exibido e editado; a rota é definida pelo modo de divisão ou pelo RoutingA. Os nomes dos grupos diferenciam maiúsculas de minúsculas e aparecem exatamente como foram salvos: `proxy` é o grupo usado por `default: proxy` no RoutingA. Um nome novo começa com uma letra latina, continua com letras latinas, dígitos ou sublinhado e tem no máximo 10 caracteres; `proxy`, `direct` e `block` são reservados independentemente de maiúsculas e minúsculas, e duplicatas são rejeitadas independentemente de maiúsculas e minúsculas. Um grupo sem servidores conectados aparece na lista do RoutingA, mas não pode ser selecionado ou salvo; um grupo usado pelo RoutingA não pode ser excluído.
+
 ## Iniciar o núcleo
 
 **Iniciar** no painel, ou o botão de estado no topo da página, inicia o `v2raya_core` com a configuração atual. As alterações na página Configurações entram em vigor com **Salvar e aplicar**: um núcleo em execução é reiniciado com elas, e um núcleo parado as adota na próxima inicialização.
