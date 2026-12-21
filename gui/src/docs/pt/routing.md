@@ -4,7 +4,7 @@ RoutingA é a linguagem de regras do v2rayA. **Configurações → RoutingA** ab
 
 ## Sintaxe
 
-Uma regra por linha: condições, unidas por `&&`, seguidas de `->` e uma saída. As regras são avaliadas de cima para baixo e a primeira correspondência prevalece; `default:` indica a saída para tudo que não corresponder a nenhuma regra. Uma linha que começa com `#` é um comentário. O v2rayA coloca algumas regras próprias antes das demais: os endereços dos servidores proxy e o serviço de notificações push da Apple usam conexão direta, e uma condição `inboundTag(...)` substitui o escopo de entradas habitual da regra.
+Uma regra por linha: condições, unidas por `&&`, seguidas de `->` e uma saída. As regras são avaliadas de cima para baixo e a primeira correspondência prevalece, enquanto entradas dentro de uma mesma condição são alternativas (OU): `domain(full: a.com, domain: b.org)` corresponde a qualquer um dos dois hosts. `default:` indica a saída para tudo que não corresponder a nenhuma regra; o v2rayA sempre o coloca por último como regra geral, independentemente de onde a linha apareça no texto. Sem uma linha `default:`, o tráfego sem correspondência vai para o primeiro grupo proxy (normalmente `proxy`). Uma linha que começa com `#` é um comentário. O v2rayA coloca algumas regras próprias antes das demais: os endereços dos servidores proxy e o serviço de notificações push da Apple usam conexão direta, e uma condição `inboundTag(...)` substitui o escopo de entradas habitual da regra.
 
 ```
 default: proxy
@@ -13,9 +13,11 @@ domain(geosite:cn) -> direct
 ip(geoip:private, geoip:cn) -> direct
 ```
 
+A correspondência de domínio é feita sobre o nome do host: `domain:` corresponde ao domínio e aos seus subdomínios, `full:` corresponde a um único host exato, `contains:` e um valor sem prefixo correspondem a um trecho literal em qualquer posição do nome do host, e `regexp:` usa a sintaxe RE2 do Go com correspondência parcial (sem âncora) — ancore como `(^|\.)example\.com$` para corresponder ao domínio e aos subdomínios; `.*\.example\.net` não corresponde ao domínio raiz `example.net`.
+
 | Condição          | Corresponde a                                                                                                                                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `domain(...)`     | `domain:` o domínio e seus subdomínios, `full:` correspondência exata, `regexp:`, `geosite:<category>`, `ext:"file.dat:tag"`; um valor sem prefixo, como `example.com`, corresponde a qualquer domínio que contenha esse texto |
+| `domain(...)`     | `domain:` o domínio e seus subdomínios, `full:` o host exato, `contains:` ou valor sem prefixo um trecho literal, `regexp:` um padrão RE2, `geosite:<category>`, `ext:"file.dat:tag"`; várias entradas são OU |
 | `ip(...)`         | um endereço, um CIDR (coloque IPv6 entre aspas: `ip("2001:db8::/32")`), `geoip:<code>`, `ext:"file.dat:tag"`                                                                                                                   |
 | `port(...)`       | portas e intervalos de destino, `port(80, 443, 1000-2000)`                                                                                                                                                                     |
 | `sourcePort(...)` | portas de origem                                                                                                                                                                                                               |
@@ -36,7 +38,7 @@ domain(domain: corp.example) -> office
 
 ## Categorias
 
-As categorias `geosite:` vêm do [domain-list-community](https://github.com/v2fly/domain-list-community) do v2fly, e os códigos `geoip:`, do [v2fly/geoip](https://github.com/v2fly/geoip); o v2rayA baixa os arquivos que faltam na primeira inicialização, mas um pacote pode fornecer sua própria compilação. Usados com frequência: `geosite:cn`, `geosite:geolocation-!cn`, `geosite:private`, `geosite:category-ads-all`, `geosite:greatfire`, `geosite:netflix`, `geosite:youtube`, `geosite:telegram`, `geosite:openai`; `geoip:cn`, `geoip:private` e os códigos de países. Um atributo restringe uma categoria: `geosite:apple@cn`, `geosite:category-games@cn`.
+As categorias `geosite:` vêm do [domain-list-community](https://github.com/v2fly/domain-list-community) do v2fly, e os códigos `geoip:`, do [v2fly/geoip](https://github.com/v2fly/geoip); o v2rayA baixa os arquivos que faltam na primeira inicialização, mas um pacote pode fornecer sua própria compilação. Usados com frequência: `geosite:cn`, `geosite:geolocation-!cn`, `geosite:category-ai-!cn`, `geosite:private`, `geosite:category-ads-all`, `geosite:greatfire`, `geosite:netflix`, `geosite:youtube`, `geosite:telegram`, `geosite:openai`; `geoip:cn`, `geoip:private` e os códigos de países. O `!` em nomes como `geosite:geolocation-!cn` e `geosite:category-ai-!cn` faz parte do nome da categoria, não é negação. Um atributo restringe uma categoria: `geosite:apple@cn`, `geosite:category-games@cn`.
 
 Nomes que existem apenas nas compilações de Loyalsoldier (`gfw`, `apple-cn`, `google-cn`, `geoip:telegram`) não estão nesses arquivos; o núcleo os recusa com `illegal domain rule` ou `illegal ip rule`. **Atualizar dados de blocklist** baixa essa compilação (de `v2rayA/dist-v2ray-rules-dat`) como `LoyalsoldierSite.dat`, e as regras podem então usá-la como `domain(ext:"LoyalsoldierSite.dat:gfw")`.
 

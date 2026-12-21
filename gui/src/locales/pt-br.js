@@ -698,7 +698,7 @@ export default {
       domain: {
         title: "Domínios",
         description:
-          "full corresponde ao domínio exato, domain inclui subdomínios, e contains e regexp correspondem a texto e expressões regulares. Use geosite para uma lista de domínios; cada chamada aceita várias entradas.",
+          "full corresponde a um único host exato; domain corresponde a um domínio e seus subdomínios; várias entradas na mesma chamada são OU. contains e valores sem prefixo correspondem a um trecho literal; regexp é um padrão RE2 sem âncora, então ancore como (^{'|'}\\.)example\\.com$ para corresponder ao domínio e aos subdomínios. Linhas separadas são avaliadas em ordem e a primeira correspondência prevalece; geosite seleciona uma categoria.",
       },
       ip: {
         title: "Endereços IP",
@@ -713,7 +713,7 @@ export default {
       outbound: {
         title: "Saídas",
         description:
-          "As saídas integradas são proxy, direct e block; default define a saída quando nenhuma regra corresponde. Defina uma saída SOCKS ou HTTP nomeada com user e pass opcionais.",
+          "As saídas integradas são proxy, direct e block; default define a saída quando nenhuma regra corresponde e é sempre aplicada por último, mesmo escrita no início (sem default, o tráfego sem correspondência usa o primeiro grupo proxy). Defina uma saída SOCKS ou HTTP nomeada com user e pass opcionais.",
       },
     },
     inboundDeprecated:

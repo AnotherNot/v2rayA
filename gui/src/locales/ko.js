@@ -679,7 +679,7 @@ export default {
       domain: {
         title: "도메인",
         description:
-          "full은 정확한 도메인, domain은 하위 도메인까지, contains와 regexp는 각각 텍스트와 정규식을 일치시킵니다. geosite는 도메인 목록을 사용하며 한 호출에 여러 항목을 넣을 수 있습니다.",
+          "full은 정확한 호스트 하나, domain은 도메인과 하위 도메인을 일치시키며 한 호출의 여러 항목은 OR입니다. contains와 접두사 없는 값은 리터럴 부분 문자열이고, regexp는 비앵커 RE2 패턴이므로 도메인과 하위 도메인을 맞추려면 (^{'|'}\\.)example\\.com$처럼 앵커를 붙이세요. 별도의 줄은 순서대로 검사하며 처음 일치하는 규칙이 적용되고, geosite는 범주를 선택합니다.",
       },
       ip: {
         title: "IP 주소",
@@ -694,7 +694,7 @@ export default {
       outbound: {
         title: "아웃바운드",
         description:
-          "기본 아웃바운드는 proxy, direct, block이며 default는 일치하는 규칙이 없을 때 사용할 아웃바운드를 지정합니다. 이름이 있는 SOCKS 또는 HTTP 아웃바운드를 정의하고 user와 pass를 선택적으로 지정할 수 있습니다.",
+          "기본 아웃바운드는 proxy, direct, block이며 default는 일치하는 규칙이 없을 때 사용할 아웃바운드를 지정합니다. default는 텍스트의 어디에 쓰든 항상 마지막에 적용됩니다(default가 없으면 일치하지 않은 트래픽은 첫 번째 프록시 그룹으로 갑니다). 이름이 있는 SOCKS 또는 HTTP 아웃바운드를 정의하고 user와 pass를 선택적으로 지정할 수 있습니다.",
       },
     },
     inboundDeprecated:

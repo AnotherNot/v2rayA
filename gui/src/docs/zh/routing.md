@@ -4,7 +4,7 @@ RoutingA 是 v2rayA 的规则语言。**设置 → RoutingA** 打开编辑器；
 
 ## 语法
 
-每行一条规则：若干条件以 `&&` 连接，再接 `->` 和出口。规则自上而下匹配，首条匹配的规则生效；`default:` 指定未匹配流量的出口。以 `#` 开头的行是注释。v2rayA 会在前面加几条自己的规则：代理服务器的地址与 Apple 推送服务直连；带 `inboundTag(...)` 条件的规则不再限于原来的入站范围。
+每行一条规则：若干条件以 `&&` 连接，再接 `->` 和出口。规则自上而下匹配，首条匹配的规则生效；同一个条件内的多个条目是“或”的关系，例如 `domain(full: a.com, domain: b.org)` 匹配其中任一主机。`default:` 指定未匹配流量的出口；无论这行写在文本的什么位置，v2rayA 都把它放在最后作为兜底。未写 `default:` 时，未匹配的流量走第一个代理分组（通常是 `proxy`）。以 `#` 开头的行是注释。v2rayA 会在前面加几条自己的规则：代理服务器的地址与 Apple 推送服务直连；带 `inboundTag(...)` 条件的规则不再限于原来的入站范围。
 
 ```
 default: proxy
@@ -13,9 +13,11 @@ domain(geosite:cn) -> direct
 ip(geoip:private, geoip:cn) -> direct
 ```
 
+域名匹配对象是主机名：`domain:` 匹配该域名及其子域名，`full:` 只匹配一个确切主机，`contains:` 和不带前缀的值按字面子串匹配（主机名任意位置包含即可），`regexp:` 使用 Go 的 RE2 语法且是部分匹配（不自动锚定）——要匹配一个域名及其子域名，请写成 `(^|\.)example\.com$` 这样的锚定形式；`.*\.example\.net` 匹配不到裸域名 `example.net`。
+
 | 条件              | 匹配对象                                                                                                                            |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `domain(...)`     | `domain:` 域名及其子域名，`full:` 完全匹配，`regexp:`，`geosite:<类别>`，`ext:"文件.dat:标签"`；不带前缀的 `example.com` 按子串匹配 |
+| `domain(...)`     | `domain:` 域名及其子域名，`full:` 确切主机名，`contains:` 或不带前缀的值按字面子串匹配，`regexp:` Go RE2 正则，`geosite:<类别>`，`ext:"文件.dat:标签"`；同一条件内的多个条目为“或” |
 | `ip(...)`         | 地址、CIDR（IPv6 要加引号：`ip("2001:db8::/32")`）、`geoip:<代码>`、`ext:"文件.dat:标签"`                                           |
 | `port(...)`       | 目标端口与范围，如 `port(80, 443, 1000-2000)`                                                                                       |
 | `sourcePort(...)` | 源端口                                                                                                                              |
@@ -36,7 +38,7 @@ domain(domain: corp.example) -> office
 
 ## 类别
 
-`geosite:` 类别来自 v2fly 的 [domain-list-community](https://github.com/v2fly/domain-list-community)，`geoip:` 代码来自 [v2fly/geoip](https://github.com/v2fly/geoip)；v2rayA 首次启动时下载缺少的文件，软件包也可能自带它们的构建。常用的有 `geosite:cn`、`geosite:geolocation-!cn`、`geosite:private`、`geosite:category-ads-all`、`geosite:greatfire`、`geosite:netflix`、`geosite:youtube`、`geosite:telegram`、`geosite:openai`；`geoip:cn`、`geoip:private` 与各国家代码。属性可缩小类别范围：`geosite:apple@cn`、`geosite:category-games@cn`。
+`geosite:` 类别来自 v2fly 的 [domain-list-community](https://github.com/v2fly/domain-list-community)，`geoip:` 代码来自 [v2fly/geoip](https://github.com/v2fly/geoip)；v2rayA 首次启动时下载缺少的文件，软件包也可能自带它们的构建。常用的有 `geosite:cn`、`geosite:geolocation-!cn`、`geosite:category-ai-!cn`、`geosite:private`、`geosite:category-ads-all`、`geosite:greatfire`、`geosite:netflix`、`geosite:youtube`、`geosite:telegram`、`geosite:openai`；`geoip:cn`、`geoip:private` 与各国家代码。`geosite:geolocation-!cn`、`geosite:category-ai-!cn` 等名称中的 `!` 是类别名的一部分，不表示取反。属性可缩小类别范围：`geosite:apple@cn`、`geosite:category-games@cn`。
 
 只存在于 Loyalsoldier 构建中的名称（`gfw`、`apple-cn`、`google-cn`、`geoip:telegram`）不在这两个文件里，内核会以 `illegal domain rule` 或 `illegal ip rule` 拒绝。**更新 blocklist 数据**会把该构建（来自 `v2rayA/dist-v2ray-rules-dat`）下载为 `LoyalsoldierSite.dat`，之后规则可以写成 `domain(ext:"LoyalsoldierSite.dat:gfw")`。
 
