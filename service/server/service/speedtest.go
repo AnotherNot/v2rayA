@@ -159,12 +159,12 @@ func TestHttpSpeed(ctx context.Context, which []*configure.Which, timeout time.D
 	tmpl.Routing.DomainStrategy = "AsIs"
 	addHosts(tmpl, vms)
 	tmpl.SetOutboundSockopt()
-	if len(tmpl.Inbounds) == 0 {
-		return which, nil
-	}
-	stop, err := startProbeCore(ctx, tmpl, inboundPortMap)
-	if err != nil {
-		return nil, err
+	stop := func() {}
+	if len(tmpl.Inbounds) > 0 {
+		stop, err = startProbeCore(ctx, tmpl, inboundPortMap)
+		if err != nil {
+			return nil, err
+		}
 	}
 	defer stop()
 	wg := new(sync.WaitGroup)
