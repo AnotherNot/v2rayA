@@ -3,12 +3,16 @@ package controller
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"google.golang.org/protobuf/proto"
 )
 
 // An ext tag names a file inside the asset directory, and the asset lookup
@@ -30,6 +34,30 @@ func TestPutRoutingARejectsAnEscapingGeoFile(t *testing.T) {
 	configure.GetRoutingARaw(&stored)
 	if stored != "" {
 		t.Fatalf("the escaping rule was stored: %q", stored)
+	}
+}
+
+func TestPutRoutingASavesBangGeoTag(t *testing.T) {
+	withSetupDatabase(t)
+	dir := t.TempDir()
+	sites := &routercommon.GeoSiteList{Entry: []*routercommon.GeoSite{{CountryCode: "CATEGORY-AI-!CN"}}}
+	b, err := proto.Marshal(sites)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "geosite.dat"), b, 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XRAY_LOCATION_ASSET", dir)
+	rules := "default: direct\ndomain(geosite:category-ai-!cn)->direct"
+	recorder := putRoutingA(t, rules)
+	if code, errorCode := codeOf(t, recorder); code != common.SUCCESS || errorCode != "" {
+		t.Fatalf("code=%v errorCode=%v (%s)", code, errorCode, recorder.Body.String())
+	}
+	var stored string
+	configure.GetRoutingARaw(&stored)
+	if stored != rules {
+		t.Fatalf("stored rules = %q, want %q", stored, rules)
 	}
 }
 
