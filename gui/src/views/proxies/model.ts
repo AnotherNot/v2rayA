@@ -274,6 +274,7 @@ export function useProxies() {
           keys.add(key);
           next.push(which);
         }
+      if (next.length === touches.length) return;
       nodes.apply(await putOutboundConnections({ outbound, touches: next }));
     });
   }
