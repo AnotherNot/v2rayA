@@ -32,3 +32,61 @@ func TestPutRoutingARejectsAnEscapingGeoFile(t *testing.T) {
 		t.Fatalf("the escaping rule was stored: %q", stored)
 	}
 }
+
+func TestPutRoutingAValidatesMatchers(t *testing.T) {
+	withSetupDatabase(t)
+	for _, tt := range []struct {
+		name, rules, errorCode string
+	}{
+		{"unknown key", "default: direct\ndomain(contans: example) -> direct", "INVALID_ROUTINGA_MATCHER"},
+		{"invalid regexp", "default: direct\ndomain(regexp: '[a') -> direct", "INVALID_ROUTINGA_REGEXP"},
+		{"malformed spacing", "default: direct\ndomain(contains : example) -> direct", "INVALID_ROUTINGA_SPACING"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := putRoutingA(t, tt.rules)
+			if code, errorCode := codeOf(t, recorder); code != common.FAIL || errorCode != tt.errorCode {
+				t.Fatalf("code=%v errorCode=%v (%s)", code, errorCode, recorder.Body.String())
+			}
+			message := responseMessage(t, recorder)
+			rule := strings.Split(tt.rules, "\n")[1]
+			if !strings.Contains(message, "line 2") || !strings.Contains(message, rule) {
+				t.Fatalf("message lacks line/rule context: %s", recorder.Body.String())
+			}
+			var stored string
+			configure.GetRoutingARaw(&stored)
+			if stored != "" {
+				t.Fatalf("rejected rules were stored: %q", stored)
+			}
+		})
+	}
+
+	rules := "default: direct\ndomain(contains: example) -> direct\ndomain(regexp: '.*\\.ifconfig\\.co') -> direct\ndomain(geosite: cn) -> direct\nip(geoip: private) -> direct\ndomain(domain: example.com) -> direct"
+	recorder := putRoutingA(t, rules)
+	if code, _ := codeOf(t, recorder); code != common.SUCCESS {
+		t.Fatalf("valid rules rejected: %s", recorder.Body.String())
+	}
+	var stored string
+	configure.GetRoutingARaw(&stored)
+	if stored != rules {
+		t.Fatalf("stored rules = %q, want %q", stored, rules)
+	}
+}
+
+func TestPostCustomInboundValidatesRoutingAMatchers(t *testing.T) {
+	withSetupDatabase(t)
+	if err := configure.AddOutbound("cbgrp"); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"protocol":"socks","port":39001,"tag":"cb","outbound":"cbgrp","outboundType":"routingA","routingARules":"domain(regexp: '[a') -> direct"}`
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/customInbound", strings.NewReader(body))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	PostCustomInbound(ctx)
+	if code, errorCode := codeOf(t, recorder); code != common.FAIL || errorCode != "INVALID_ROUTINGA_REGEXP" {
+		t.Fatalf("code=%v errorCode=%v (%s)", code, errorCode, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), "invalid regexp") {
+		t.Fatalf("custom inbound error lacks regexp detail: %s", recorder.Body.String())
+	}
+}
