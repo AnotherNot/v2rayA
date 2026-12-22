@@ -664,6 +664,61 @@ export default {
       groupInvalid:
         'Group "{outbound}" has an invalid name. Use Latin letters, digits and underscores, starting with a letter, up to 10 characters.',
       groupMissing: 'Outbound "{outbound}" does not exist.',
+      chooseCategory: "Choose geo category",
+    },
+    geoPicker: {
+      open: "Geo categories",
+      title: "Choose a geo category",
+      kind: "Category type",
+      site: "Sites",
+      ip: "IP addresses",
+      file: "Geo file",
+      unavailable: "Unavailable",
+      loading: "Loading geo assets",
+      retry: "Retry",
+      assetInfo: "{size}, updated {time}",
+      coreSkew:
+        "A changed file may need the core restarted before rules use it.",
+      assetMissing: "Geo file {file} is missing.",
+      assetUnreadable: "Geo file {file} could not be read.",
+      assetMissingHint:
+        "Install or update the geo assets, then reopen this dialog.",
+      assetUnreadableHint:
+        "The file is corrupt or too large; reinstall the geo assets.",
+      search: "Search",
+      searchTags: "Tag name, for example GOOGLE or CATEGORY",
+      searchDomains: "Domain substring (at least 2 characters)",
+      mode: "Search mode",
+      modeTags: "Categories",
+      modeDomains: "Domains",
+      categories: "Categories",
+      domains: "Domains",
+      entries: "Entries",
+      count: "{n} entries",
+      filteredCount: "{filtered} of {total}",
+      loaded: "{shown} of {total}",
+      attrCount: "{attr}: {n}",
+      attrs: "Attributes",
+      attrsHint: "All selected attributes are required (AND).",
+      allAttrs: "All entries",
+      empty: "No categories",
+      noResults: "No matches",
+      selectTagHint: "Select a category to preview its entries.",
+      loadMore: "Load more",
+      prev: "Previous",
+      next: "Next",
+      domainMinQuery: "Type at least 2 characters to search domains.",
+      insert: "Insert",
+      copy: "Copy",
+      copied: "Copied",
+      cancel: "Cancel",
+      types: {
+        plain: "Substring",
+        regex: "Regex",
+        domain: "Domain",
+        full: "Full domain",
+        cidr: "CIDR",
+      },
     },
     loading: "Loading rules",
     resetDefault: "Restore defaults",
@@ -688,12 +743,12 @@ export default {
       domain: {
         title: "Domains",
         description:
-          "full matches one exact host; domain matches a domain and its subdomains; several entries in one call are OR. contains and bare values match a literal substring; regexp is an unanchored RE2 pattern, so anchor it as (^{'|'}\\.)example\\.com$ to match a domain and its subdomains. Separate lines are checked in order and the first match wins; geosite selects a category.",
+          "full matches one exact host; domain matches a domain and its subdomains; several entries in one call are OR. contains and bare values match a literal substring; regexp is an unanchored RE2 pattern, so anchor it as (^{'|'}\\.)example\\.com$ to match a domain and its subdomains. Separate lines are checked in order and the first match wins; geosite selects a category. The category picker inserts geosite and geoip entries; an {'@'}attribute after a category (for example geosite:apple{'@'}cn) requires every listed attribute.",
       },
       ip: {
         title: "IP addresses",
         description:
-          "Match an IP address, a CIDR range or a geoip list. Put IPv6 addresses in quotes.",
+          "Match an IP address, a CIDR range or a geoip list. Put IPv6 addresses in quotes. The category picker can insert geoip lists.",
       },
       ports: {
         title: "Ports and protocols",
@@ -929,5 +984,15 @@ export default {
     TUN_SCRIPT_INVALID: "Invalid TUN route script or shell: {message}",
     TUN_SCRIPT_ACK_REQUIRED: "Confirm that the TUN route scripts run as root.",
     CUSTOM_INBOUND_INVALID: "Invalid custom inbound {field}: {value}",
+    INVALID_GEO_FILE: "Invalid geo file: {file}.",
+    UNKNOWN_GEO_TAGS:
+      "Unknown geo tags: {tags}. Install the geo files that hold them or fix the rule.",
+    GEO_ASSET_MISSING: "Geo file {file} is missing.",
+    GEO_ASSET_UNREADABLE: "Geo file {file} could not be read.",
+    GEO_TAG_NOT_FOUND: "Geo tag {tag} was not found in {file}.",
+    GEO_ATTR_NOT_FOUND:
+      "Geo attribute {attr} was not found on tag {tag} in {file}.",
+    GEO_QUERY_TOO_LONG:
+      "The search query is too long; use at most {max} characters.",
   },
 };

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { mdiDeleteOutline } from "@mdi/js";
+import { mdiDeleteOutline, mdiTagSearchOutline } from "@mdi/js";
+import { useDialog } from "@/composables";
+import { appendArgument, type GeoSelection } from "./geo";
+import GeoPicker from "./GeoPicker.vue";
 import { splitOutside, type Entry } from "./rules";
 
 defineOptions({ name: "RoutingRuleDialog" });
@@ -11,6 +14,20 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: [entry?: Entry] }>();
 const { t } = useI18n();
+const { open } = useDialog();
+const supportsCategory = (fn: string) => fn === "domain" || fn === "ip";
+async function chooseCategory(condition: { fn: string; args: string }) {
+  if (!supportsCategory(condition.fn)) return;
+  const kind = condition.fn === "ip" ? "ip" : "site";
+  const selection = await open<GeoSelection>(
+    GeoPicker,
+    { kind },
+    { width: 760 },
+  ).result;
+  if (!selection) return;
+  const next = appendArgument(condition.args, selection.expression);
+  if (next !== null) condition.args = next;
+}
 const conditions = ref(
   props.entry?.conditions.map((call) => ({
     fn: call.fn,
@@ -88,7 +105,20 @@ async function save() {
             :rules="[validArgs]"
             dir="ltr"
             class="rule-condition__arguments"
-          />
+          >
+            <template v-if="supportsCategory(condition.fn)" #append-inner>
+              <v-btn
+                :icon="mdiTagSearchOutline"
+                size="32"
+                variant="text"
+                type="button"
+                :aria-label="t('routingA.form.chooseCategory')"
+                :title="t('routingA.form.chooseCategory')"
+                data-testid="rule-geo-picker"
+                @click="chooseCategory(condition)"
+              />
+            </template>
+          </v-text-field>
           <v-btn
             :icon="mdiDeleteOutline"
             size="40"
