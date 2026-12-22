@@ -150,6 +150,14 @@ export function useProxies() {
       selected.value.length > 0 &&
       selected.value.every((r) => r._type === "server"),
   );
+  /** the groups at least one selected node is in, in the app bar's order */
+  const removableGroups = computed(() =>
+    selected.value.length
+      ? store.outbounds.filter((group) =>
+          selected.value.some((row) => nodes.inGroup(row, group)),
+        )
+      : noGroups,
+  );
   const preferred = computed(() => inUse(store.outboundName));
 
   watch(view, (value) => localStorage.setItem("proxiesView", value));
@@ -466,6 +474,7 @@ export function useProxies() {
     preferred,
     isMember,
     memberGroups,
+    removableGroups,
     isSelected,
     inUse,
     sourceName,

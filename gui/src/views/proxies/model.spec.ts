@@ -216,6 +216,25 @@ describe("proxy node management", () => {
     expect(model.inUse("media")?.name).toBe("North");
     expect(model.inUse("other")).toBeNull();
   });
+  test("lists the selected nodes' groups in the app bar's order and nothing when none is selected", () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const [north, south, west, east] = model.rows.value;
+    expect(model.removableGroups.value).toEqual([]);
+    model.selectRow(north, true);
+    expect(model.removableGroups.value).toEqual(["media"]);
+    model.selectRow(west, true);
+    expect(model.removableGroups.value).toEqual(["media"]);
+    model.selectRow(south, true);
+    model.selectRow(east, true);
+    expect(model.removableGroups.value).toEqual(["proxy", "media", "other"]);
+    model.selectRow(north, false);
+    model.selectRow(west, false);
+    model.selectRow(south, false);
+    expect(model.removableGroups.value).toEqual(["proxy"]);
+    model.selectRow(east, false);
+    expect(model.removableGroups.value).toEqual([]);
+  });
   test("leaving the group in view clears the batch selection", async () => {
     const model = getModel();
     model.selectAll(true);

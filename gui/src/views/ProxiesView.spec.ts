@@ -55,7 +55,9 @@ beforeEach(async () => {
   vi.mocked(getTouch).mockImplementation(async () => fixture());
   vi.mocked(putOutboundConnections).mockResolvedValue(fixture());
   wrapper = mountWithApp(ProxiesView);
-  useAppStore().outboundName = "media";
+  const store = useAppStore();
+  store.setOutbounds(["proxy", "media", "other"]);
+  store.outboundName = "media";
   await flushPromises();
 });
 afterEach(() => {
@@ -167,11 +169,31 @@ describe("unified proxies page", () => {
       "vmess://north",
     );
   });
+  test("desktop batch remove lists only the selected nodes' groups and preserves other members", async () => {
+    const north = wrapper.findAllComponents(NodeCard)[0];
+    await north.getComponent(VCheckboxBtn).get("input").setValue(true);
+    await button("Remove from proxy group").trigger("click");
+    await flushPromises();
+    const titles = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-item-title"),
+    ].map((item) => item.textContent?.trim());
+    expect(titles).toEqual(["media"]);
+    await listItem("media").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await flushPromises();
+    expect(putOutboundConnections).toHaveBeenCalledWith({
+      outbound: "media",
+      touches: [{ id: 1, _type: "subscriptionServer", sub: 0 }],
+    });
+  });
   test("on a phone the batch bar folds everything but the test button", async () => {
     wrapper.unmount();
     asPhone();
     wrapper = mountWithApp(ProxiesView);
-    useAppStore().outboundName = "media";
+    const store = useAppStore();
+    store.setOutbounds(["proxy", "media", "other"]);
+    store.outboundName = "media";
     await flushPromises();
     const bar = wrapper.get(".proxies__batch");
     await wrapper
@@ -197,6 +219,26 @@ describe("unified proxies page", () => {
     expect(listItem("Delete")).toBeTruthy();
     expect(listItem("Export to clipboard")).toBeTruthy();
     expect(listItem("Export to TXT file")).toBeTruthy();
+    const removeHeading = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-subheader"),
+    ].find((h) => h.textContent?.trim() === "Remove from proxy group")!;
+    const removeTitles: string[] = [];
+    let removeItem: Element | undefined;
+    for (
+      let el = removeHeading.nextElementSibling;
+      el?.classList.contains("ps-8");
+      el = el.nextElementSibling
+    ) {
+      removeTitles.push(el.textContent?.trim() ?? "");
+      if (el.textContent?.trim() === "media") removeItem = el;
+    }
+    expect(removeTitles).toEqual(["media"]);
+    await removeItem!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(putOutboundConnections).toHaveBeenCalledWith({
+      outbound: "media",
+      touches: [{ id: 1, _type: "subscriptionServer", sub: 0 }],
+    });
   });
   test("the node menu adds the node to the group picked from its submenu", async () => {
     const card = wrapper.findAllComponents(NodeCard)[0];
