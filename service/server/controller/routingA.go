@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/v2rayA/RoutingA"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
@@ -36,9 +35,8 @@ func PutRoutingA(ctx *gin.Context) {
 	// syntax, geo tags and outbound references.
 	expandedRoutingA := v2ray.ExpandRoutingAEnv(data.RoutingA)
 	lines := strings.Split(expandedRoutingA, "\n")
-	_, err = RoutingA.Parse(expandedRoutingA)
-	if err != nil {
-		common.ResponseError(ctx, logError(fmt.Errorf("invalid RoutingA rules: %w", err)))
+	if err = v2ray.ValidateRoutingAMatchers(expandedRoutingA); err != nil {
+		common.ResponseError(ctx, logError(err))
 		return
 	}
 	// Name the geo tags the files on this machine do not hold before the
