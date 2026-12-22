@@ -232,12 +232,7 @@ func nocache(c *gin.Context) {
 	c.Header("Expires", "0")
 }
 
-func Run() error {
-	app := conf.GetEnvironmentConfig()
-	security := newSecurityConfig(app)
-	if hasWildcardOrigin(app.CorsOrigins) {
-		return fmt.Errorf("router: --cors-origin must list explicit origins, not *")
-	}
+func newEngine(app *conf.Params, security securityConfig) *gin.Engine {
 	engine := gin.New()
 	//ginpprof.Wrap(engine)
 	engine.Use(gin.Recovery())
@@ -363,8 +358,17 @@ func Run() error {
 		auth.PUT("domainsExcluded", controller.PutDomainsExcluded)
 		auth.PUT("tproxyWhiteIpGroups", controller.PutTproxyWhiteIpGroups)
 	}
+	return engine
+}
 
-	ServeGUI(root)
+func Run() error {
+	app := conf.GetEnvironmentConfig()
+	security := newSecurityConfig(app)
+	if hasWildcardOrigin(app.CorsOrigins) {
+		return fmt.Errorf("router: --cors-origin must list explicit origins, not *")
+	}
+	engine := newEngine(app, security)
+	ServeGUI(engine.Group(app.BaseUrl))
 
 	var l net.Listener
 	var err error

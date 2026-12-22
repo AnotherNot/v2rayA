@@ -1,6 +1,7 @@
 package dat
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -273,8 +274,16 @@ func TestMissingRejectsFileOutsideTheAssetDirectory(t *testing.T) {
 	if len(refs) != 1 {
 		t.Fatalf("refs = %v, want the ext tag", refs)
 	}
-	if _, err := Missing(refs); err == nil {
+	_, err := Missing(refs)
+	if err == nil {
 		t.Fatal("an ext file outside the asset directory was accepted")
+	}
+	var invalidFile *InvalidGeoFileError
+	if !errors.As(err, &invalidFile) || invalidFile.File != "../victim" {
+		t.Fatalf("error = %v, want InvalidGeoFileError for ../victim", err)
+	}
+	if !errors.Is(err, ErrGeoFileInvalid) {
+		t.Fatalf("error %v does not wrap ErrGeoFileInvalid", err)
 	}
 	if _, err := os.Stat(victim); err != nil {
 		t.Fatalf("a file outside the asset directory was touched: %v", err)

@@ -28,6 +28,19 @@ func (r TagRef) String() string {
 	}
 }
 
+// InvalidGeoFileError names a geo file a rule references that is not a valid
+// asset name. It wraps ErrGeoFileInvalid so callers can classify the failure
+// and report the offending file.
+type InvalidGeoFileError struct {
+	File string
+}
+
+func (e *InvalidGeoFileError) Error() string {
+	return fmt.Sprintf("geo file %q must be a name inside the asset directory", e.File)
+}
+
+func (e *InvalidGeoFileError) Unwrap() error { return ErrGeoFileInvalid }
+
 var (
 	siteTag   = regexp.MustCompile(`geosite:[ \t]*([A-Za-z0-9_.@!-]+)`)
 	ipTag     = regexp.MustCompile(`geoip:[ \t]*([A-Za-z0-9_!-]+)`)
@@ -108,7 +121,7 @@ func Missing(refs []TagRef) ([]TagRef, error) {
 	byFile := make(map[string][]TagRef)
 	for _, r := range refs {
 		if !asset.IsAssetName(r.File) {
-			return nil, fmt.Errorf("geo file %q must be a name inside the asset directory", r.File)
+			return nil, &InvalidGeoFileError{File: r.File}
 		}
 		byFile[r.File] = append(byFile[r.File], r)
 	}
