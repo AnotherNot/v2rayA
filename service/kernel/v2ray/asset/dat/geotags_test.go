@@ -187,6 +187,78 @@ func TestMissingSkipsUnparseableFiles(t *testing.T) {
 	}
 }
 
+func TestMissingGeoIPReversePrefixAndExtAttributes(t *testing.T) {
+	dir := t.TempDir()
+	writeSiteFileAs(t, dir, "geosite.dat", &routercommon.GeoSiteList{Entry: []*routercommon.GeoSite{
+		{CountryCode: "GEOLOCATION-!CN", Domain: []*routercommon.Domain{{Type: routercommon.Domain_Plain, Value: "example"}}},
+	}})
+	writeSiteFileAs(t, dir, "LoyalsoldierSite.dat", &routercommon.GeoSiteList{Entry: []*routercommon.GeoSite{
+		{CountryCode: "APPLE", Domain: []*routercommon.Domain{{Type: routercommon.Domain_Plain, Value: "apple.com"}}},
+	}})
+	ips := &routercommon.GeoIPList{Entry: []*routercommon.GeoIP{
+		{CountryCode: "CN", Cidr: []*routercommon.CIDR{{Ip: []byte{10, 0, 0, 0}, Prefix: 8}}},
+	}}
+	writeGeoIPFileAs(t, dir, "geoip.dat", ips)
+	writeGeoIPFileAs(t, dir, "customGeoIP.dat", ips)
+	t.Setenv("XRAY_LOCATION_ASSET", dir)
+
+	refs := RoutingATags(`ip(geoip:!cn, geoip:!!cn, geoip:cn)->direct
+domain(geosite:geolocation-!cn)->direct
+domain(ext:"LoyalsoldierSite.dat:apple@cn")->direct
+domain(ext:"customGeoIP.dat:!cn")->direct
+`)
+	var got []string
+	for _, ref := range refs {
+		got = append(got, ref.String())
+	}
+	want := []string{
+		`ext:"LoyalsoldierSite.dat:apple"`,
+		`ext:"customGeoIP.dat:cn"`,
+		"geoip:cn",
+		"geosite:geolocation-!cn",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("refs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("refs = %v, want %v", got, want)
+		}
+	}
+	missing, err := Missing(refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(missing) != 0 {
+		t.Fatalf("missing = %v, want none", missing)
+	}
+
+	unknown, err := Missing(RoutingATags(`ip(geoip:!nosuch, geoip:!!nosuch)->direct
+domain(ext:"LoyalsoldierSite.dat:missing@cn")->direct
+domain(ext:"customGeoIP.dat:!nosuch")->direct
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var missingNames []string
+	for _, ref := range unknown {
+		missingNames = append(missingNames, ref.String())
+	}
+	wantMissing := []string{
+		`ext:"LoyalsoldierSite.dat:missing"`,
+		`ext:"customGeoIP.dat:nosuch"`,
+		"geoip:nosuch",
+	}
+	if len(missingNames) != len(wantMissing) {
+		t.Fatalf("missing = %v, want %v", missingNames, wantMissing)
+	}
+	for i := range wantMissing {
+		if missingNames[i] != wantMissing[i] {
+			t.Fatalf("missing = %v, want %v", missingNames, wantMissing)
+		}
+	}
+}
+
 // An ext tag is a file name the core opens inside the asset directory. A rule
 // that points outside it must fail the rule, not resolve the file: the asset
 // lookup removes and recreates a link at that path.
