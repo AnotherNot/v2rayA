@@ -33,8 +33,8 @@ func (r TagRef) String() string {
 }
 
 var (
-	siteTag   = regexp.MustCompile(`geosite:([A-Za-z0-9_.@-]+)`)
-	ipTag     = regexp.MustCompile(`geoip:([A-Za-z0-9_-]+)`)
+	siteTag   = regexp.MustCompile(`geosite:[ \t]*([A-Za-z0-9_.@!-]+)`)
+	ipTag     = regexp.MustCompile(`geoip:[ \t]*([A-Za-z0-9_-]+)`)
 	extTag    = regexp.MustCompile(`ext:"([^":]+):([^"]+)"`)
 	commentRe = regexp.MustCompile(`(?m)#.*$`)
 )
