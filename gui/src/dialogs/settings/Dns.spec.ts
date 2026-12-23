@@ -457,11 +457,14 @@ describe("the DNS settings dialog", () => {
     await settle();
     const picker = await openGeoPicker(w, host, 0);
     expect(picker.props("kind")).toBe("site");
+    expect(picker.props("allowedFiles")).toEqual(["geosite.dat"]);
+    expect(picker.props("allowAttrs")).toBe(false);
     expect(api.getGeoAssets).toHaveBeenCalledOnce();
     expect(api.getGeoTags).toHaveBeenCalledWith(
       expect.objectContaining({ file: "geosite.dat" }),
     );
     expect(picker.text()).not.toContain(en.routingA.geoPicker.ip);
+    expect(picker.text()).not.toContain("LoyalsoldierSite.dat");
     expect(
       picker.get('[data-testid="geo-insert"]').attributes("disabled"),
     ).toBeDefined();

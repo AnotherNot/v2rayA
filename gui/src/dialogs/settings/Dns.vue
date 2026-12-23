@@ -89,9 +89,9 @@ function resetDefault() {
   rules.value = cloneDnsRules(defaultDnsRules);
 }
 
-// The DNS module expands only geosite tags from geosite.dat; ext:"file:tag"
-// and @attributes reach it as literal domain strings, so validate the picker
-// selection before appending it to the rule.
+// The DNS module expands only bare geosite tags from geosite.dat; ext and
+// @attributes reach it as literal domain strings. Keep the picker restricted
+// and validate its result before appending it to the rule.
 const dnsGeosite = /^geosite:[a-z0-9_.!-]+$/i;
 function appendDnsDomain(rule: DnsRule, selection: GeoSelection): boolean {
   if (
@@ -114,7 +114,7 @@ async function chooseDomains(rule: DnsRule) {
   if (loading.value || saving.value) return;
   const selection = await open<GeoSelection>(
     GeoPicker,
-    { kind: "site" },
+    { kind: "site", allowedFiles: ["geosite.dat"], allowAttrs: false },
     { width: 760 },
   ).result;
   if (!selection || loading.value || saving.value) return;
