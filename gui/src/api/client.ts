@@ -229,10 +229,7 @@ client.interceptors.response.use(
               ...config,
               headers: AxiosHeaders.from(
                 config.headers as AxiosHeaders | undefined,
-              ).set(
-                "Authorization",
-                localStorage.getItem("token") ?? "",
-              ),
+              ).set("Authorization", localStorage.getItem("token") ?? ""),
             });
           }
         }
