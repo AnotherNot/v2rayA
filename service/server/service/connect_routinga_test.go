@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
 )
 
@@ -131,6 +132,12 @@ func TestAutoSelectRefreshMayEmptyProxyReferencedByRoutingA(t *testing.T) {
 
 func TestReplaceOutboundConnectionsRefusesEmptyProxyInActiveTransparentModes(t *testing.T) {
 	useTestDB(t)
+	env := conf.GetEnvironmentConfig()
+	previousEnv := *env
+	t.Cleanup(func() { *env = previousEnv })
+	// Lite mode disables tproxy/redirect; force an active transparent-proxy
+	// environment so the test exercises the same path on root and non-root.
+	env.Lite = false
 	setting := configure.NewSetting()
 	setting.RulePortMode = configure.RoutingAMode
 	if err := configure.SetSetting(setting); err != nil {
@@ -184,6 +191,69 @@ func TestReplaceOutboundConnectionsRefusesEmptyProxyInActiveTransparentModes(t *
 	}
 	if err := ReplaceOutboundConnections("proxy", nil); err != nil {
 		t.Fatalf("follow-rule transparent mode refused unreferenced proxy: %v", err)
+	}
+}
+
+func TestReplaceOutboundConnectionsLiteModeMatchesTransparentAvailability(t *testing.T) {
+	useTestDB(t)
+	env := conf.GetEnvironmentConfig()
+	previousEnv := *env
+	t.Cleanup(func() { *env = previousEnv })
+	env.Lite = true
+
+	var previous string
+	configure.GetRoutingARaw(&previous)
+	t.Cleanup(func() { _ = configure.SetRoutingA(&previous) })
+	rules := "default: direct"
+	if err := configure.SetRoutingA(&rules); err != nil {
+		t.Fatal(err)
+	}
+	setting := configure.NewSetting()
+	setting.RulePortMode = configure.RoutingAMode
+	setting.Transparent = configure.TransparentProxy
+	if err := configure.SetSetting(setting); err != nil {
+		t.Fatal(err)
+	}
+	member := configure.NodeRef{TYPE: configure.ServerType, ID: 1, Outbound: "proxy"}
+	t.Cleanup(func() { _ = configure.ClearConnects("proxy") })
+
+	for _, tc := range []struct {
+		name        string
+		typ         configure.TransparentType
+		wantAllowed bool
+	}{
+		{"lite redirect disabled", configure.TransparentRedirect, true},
+		{"lite tproxy disabled", configure.TransparentTproxy, true},
+		{"lite system proxy active", configure.TransparentSystemProxy, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := configure.ClearConnects("proxy"); err != nil {
+				t.Fatal(err)
+			}
+			if err := configure.AddConnect(member); err != nil {
+				t.Fatal(err)
+			}
+			setting.TransparentType = tc.typ
+			if err := configure.SetSetting(setting); err != nil {
+				t.Fatal(err)
+			}
+			err := ReplaceOutboundConnections("proxy", nil)
+			if tc.wantAllowed {
+				if err != nil {
+					t.Fatalf("lite mode refused proxy with disabled transparent type %s: %v", tc.typ, err)
+				}
+				if got := configure.GetConnectedServersByOutbound("proxy"); got != nil && got.Len() != 0 {
+					t.Fatalf("proxy was not cleared with disabled transparent type %s: %+v", tc.typ, got)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "proxy") || !strings.Contains(err.Error(), "transparent mode") {
+				t.Fatalf("lite mode system proxy replace error = %v, want active transparent refusal", err)
+			}
+			if got := configure.GetConnectedServersByOutbound("proxy"); got == nil || got.Len() != 1 {
+				t.Fatalf("proxy was emptied after system proxy rejection: %+v", got)
+			}
+		})
 	}
 }
 
