@@ -52,6 +52,8 @@ O seletor de arquivos oferece um conjunto fixo: `geosite.dat` e `LoyalsoldierSit
 
 O seletor apenas lê os arquivos do diretório de dados; não os baixa nem os substitui. Um núcleo em execução mantém a cópia carregada na inicialização, então, após alterar um arquivo, reinicie o núcleo (salvar regras recarrega um núcleo em execução) antes de esperar que as regras e o núcleo concordem. Um arquivo ausente ou ilegível aparece com seu erro e sua pesquisa fica desativada. **Atualizar dados de blocklist** continua sendo o caminho de download do `LoyalsoldierSite.dat`.
 
+**Configurações → Ativos geográficos** lista os três arquivos com o estado disponível, ausente ou ilegível, tamanho, data de modificação, contagem de categorias e entradas, e as versões local e remota quando o serviço as informa. Ali você pode atualizar a lista, atualizar ou excluir `LoyalsoldierSite.dat` (a mesma atualização de blocklist da linha de configurações, incluindo um link personalizado) e abrir este seletor de categorias para copiar uma expressão. O serviço não tem ação de atualização para `geosite.dat` e `geoip.dat`: eles são baixados na inicialização quando ausentes ou instalados com o pacote.
+
 Limites atuais: o seletor oferece apenas `geosite.dat`, `LoyalsoldierSite.dat` e `geoip.dat` (outros arquivos precisam ser escritos à mão como regras `ext:`); o seletor não consulta qual CIDR contém um endereço; e salvar regras valida nomes de arquivo e de tag, não chaves de atributo, então um atributo digitado à mão que o arquivo não tem é salvo mas não corresponde a nenhuma entrada.
 
 ## O editor

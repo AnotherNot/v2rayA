@@ -878,6 +878,48 @@ export default {
     saveFailed: "Не удалось обновить данные blocklist: {message}",
     alreadyUpToDate: "Данные blocklist уже последней версии ({version})",
   },
+  geoAssets: {
+    title: "Гео-файлы",
+    subtitle: "Доступность, размер, даты и обновления",
+    hint: "Три гео-файла, которые читают выбор категорий и правила маршрутизации. Сервис ищет их в каталоге данных правил.",
+    loading: "Загрузка гео-файлов",
+    assetsFailed: "Не удалось загрузить гео-файлы: {message}",
+    versionsFailed: "Не удалось загрузить локальные версии: {message}",
+    kinds: {
+      site: "Сайты",
+      ip: "IP-адреса",
+    },
+    state: {
+      available: "Доступен",
+      missing: "Отсутствует",
+      unreadable: "Не читается",
+    },
+    size: "Размер",
+    modified: "Изменён",
+    countsLabel: "Содержимое",
+    counts: "{tags} категорий, {entries} записей",
+    localVersion: "Локальная версия",
+    remoteVersion: "Удалённая версия",
+    loadingVersion: "Проверка…",
+    notAvailable: "Не указана",
+    remoteFailed: "Не удалось проверить удалённую версию: {message}",
+    update: "Обновить данные blocklist",
+    customLink: "Пользовательская ссылка…",
+    deleteTitle: "Удалить данные blocklist",
+    deleteConfirm:
+      "Удалить LoyalsoldierSite.dat? Режим blocklist перестанет работать, пока файл не будет скачан снова.",
+    deleted: "Данные blocklist удалены",
+    noUpdateGeosite:
+      "Сервис скачивает geosite.dat при запуске, если файла нет; отдельного действия обновления здесь нет.",
+    noUpdateGeoip:
+      "Сервис скачивает geoip.dat при запуске, если файла нет; отдельного действия обновления здесь нет.",
+    openPicker: "Гео-категории",
+    picked: "Выбранное выражение",
+    copy: "Копировать",
+    copied: "Выражение скопировано",
+    coreSkew:
+      "Запущенное ядро хранит копию, загруженную при старте; после замены файла перезапустите ядро или сохраните правила.",
+  },
   tun: {
     routeScript: {
       title: "Пользовательский скрипт маршрутизации TUN",

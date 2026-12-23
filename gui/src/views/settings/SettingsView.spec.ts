@@ -4,10 +4,13 @@ import { DOMWrapper, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h } from "vue";
 import { VApp, VMain } from "vuetify/components";
 import {
+  deleteGfwList,
   getDnsRules,
+  getGeoAssets,
   getOutbounds,
   getRemoteGFWListVersion,
   getSetting,
+  putGfwList,
   putSetting,
 } from "@/api";
 import type { Setting, VersionResponse } from "@/api/types";
@@ -24,6 +27,9 @@ vi.mock("@/api", () => ({
   getDnsRules: vi.fn(),
   getOutbounds: vi.fn(),
   putDnsRules: vi.fn(),
+  getGeoAssets: vi.fn(),
+  putGfwList: vi.fn(),
+  deleteGfwList: vi.fn(),
 }));
 
 const loaded: Setting = {
@@ -71,6 +77,23 @@ beforeEach(() => {
   vi.mocked(putSetting).mockResolvedValue(undefined);
   vi.mocked(getDnsRules).mockResolvedValue({ rules: [] });
   vi.mocked(getOutbounds).mockResolvedValue({ outbounds: ["proxy"] });
+  vi.mocked(getGeoAssets).mockResolvedValue({
+    assets: [
+      {
+        name: "geosite.dat",
+        kind: "site",
+        available: true,
+        size: 2294341,
+        mtime: "2026-09-28T20:34:24Z",
+        tags: 1542,
+        entries: 109702,
+      },
+    ],
+  });
+  vi.mocked(putGfwList).mockResolvedValue({
+    localBlocklistVersion: "2026-12-15",
+  });
+  vi.mocked(deleteGfwList).mockResolvedValue(undefined);
 });
 afterEach(() => {
   closeAllDialogs();
@@ -281,6 +304,24 @@ describe("settings list", () => {
     await close!.trigger("click");
     await flushPromises();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  test("opens the geo assets overview from the traffic settings row", async () => {
+    await mountPage();
+    const row = wrapper
+      .findAll(".v-list-item")
+      .find((item) => item.find(".v-list-item-title").text() === "Geo assets");
+    expect(row).toBeDefined();
+    await row!.trigger("click");
+    await flushPromises();
+    const dialog = new DOMWrapper(document.querySelector('[role="dialog"]')!);
+    expect(dialog.text()).toContain("Geo assets");
+    expect(dialog.text()).toContain(
+      "The three geo files the category picker and routing rules read.",
+    );
+    expect(dialog.text()).toContain("geosite.dat");
+    expect(dialog.text()).toContain("LoyalsoldierSite.dat");
+    expect(dialog.text()).toContain("geoip.dat");
   });
 
   test("shows the standard GeoSite date without treating it as a GFWList version", async () => {

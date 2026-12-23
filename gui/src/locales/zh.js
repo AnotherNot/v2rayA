@@ -845,6 +845,48 @@ export default {
     saveFailed: "无法更新 blocklist 数据：{message}",
     alreadyUpToDate: "blocklist 数据已是最新版本（{version}）",
   },
+  geoAssets: {
+    title: "地理资源",
+    subtitle: "可用性、大小、日期与更新",
+    hint: "分类选择器和分流规则读取的三个地理文件。服务在规则数据目录中查找它们。",
+    loading: "正在加载地理资源",
+    assetsFailed: "无法加载地理资源：{message}",
+    versionsFailed: "无法加载本地版本：{message}",
+    kinds: {
+      site: "站点",
+      ip: "IP 地址",
+    },
+    state: {
+      available: "可用",
+      missing: "缺失",
+      unreadable: "无法读取",
+    },
+    size: "大小",
+    modified: "修改时间",
+    countsLabel: "内容",
+    counts: "{tags} 个分类，{entries} 个条目",
+    localVersion: "本地版本",
+    remoteVersion: "远程版本",
+    loadingVersion: "正在检查…",
+    notAvailable: "未提供",
+    remoteFailed: "无法检查远程版本：{message}",
+    update: "更新 blocklist 数据",
+    customLink: "自定义链接…",
+    deleteTitle: "删除 blocklist 数据",
+    deleteConfirm:
+      "删除 LoyalsoldierSite.dat？在重新下载之前 blocklist 模式将无法工作。",
+    deleted: "blocklist 数据已删除",
+    noUpdateGeosite:
+      "服务会在启动时下载缺失的 geosite.dat；此处没有单独的更新操作。",
+    noUpdateGeoip:
+      "服务会在启动时下载缺失的 geoip.dat；此处没有单独的更新操作。",
+    openPicker: "地理分类",
+    picked: "选中的表达式",
+    copy: "复制",
+    copied: "表达式已复制",
+    coreSkew:
+      "正在运行的核心会保留启动时加载的副本；替换文件后请重启核心或保存规则。",
+  },
   tun: {
     routeScript: {
       title: "TUN 自定义路由脚本",

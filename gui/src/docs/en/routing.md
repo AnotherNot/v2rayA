@@ -54,6 +54,8 @@ Category names can be searched, and site files can also be searched by domain te
 
 The picker only reads the files in the asset directory; it does not download or replace them. A running core keeps the copy it loaded at startup, so after changing a file, restart the core (saving rules reloads a running core) before expecting the rules and the core to agree. A missing or unreadable file is shown with its error and its search stays disabled. **Update blocklist data** remains the download path for `LoyalsoldierSite.dat`.
 
+**Settings → Geo assets** lists all three files with whether each is available, missing or unreadable, its size, modification time, category and entry counts, and the local and remote versions where the service reports them. From there you can refresh the list, update or delete `LoyalsoldierSite.dat` (the same blocklist update as the settings row, including a custom link), and open this category picker to copy an expression. `geosite.dat` and `geoip.dat` have no update action in the service: they are downloaded on startup when missing or installed with the package.
+
 Current limits: only `geosite.dat`, `LoyalsoldierSite.dat` and `geoip.dat` are offered in the picker (other files must be written as `ext:` rules by hand); the picker does not look up which CIDR contains an address; and saving rules validates file and tag names, not attribute keys, so a hand-typed attribute the file does not carry saves but matches no entry.
 
 ## The editor

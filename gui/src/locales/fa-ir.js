@@ -867,6 +867,48 @@ export default {
     saveFailed: "به‌روزرسانی داده blocklist ناموفق بود: {message}",
     alreadyUpToDate: "داده blocklist هم‌اکنون به‌روز است ({version})",
   },
+  geoAssets: {
+    title: "دارایی‌های جغرافیایی",
+    subtitle: "دسترس‌پذیری، اندازه، تاریخ و به‌روزرسانی‌ها",
+    hint: "سه پرونده جغرافیایی که انتخاب‌گر دسته و قوانین مسیریابی می‌خوانند. سرویس آن‌ها را در پوشهٔ داده‌های قوانین جست‌وجو می‌کند.",
+    loading: "بارگذاری دارایی‌های جغرافیایی",
+    assetsFailed: "بارگذاری دارایی‌های جغرافیایی ناموفق بود: {message}",
+    versionsFailed: "بارگذاری نسخه‌های محلی ناموفق بود: {message}",
+    kinds: {
+      site: "سایت‌ها",
+      ip: "نشانی‌های IP",
+    },
+    state: {
+      available: "موجود",
+      missing: "ناموجود",
+      unreadable: "ناخوانا",
+    },
+    size: "اندازه",
+    modified: "تاریخ تغییر",
+    countsLabel: "محتوا",
+    counts: "{tags} دسته، {entries} ورودی",
+    localVersion: "نسخهٔ محلی",
+    remoteVersion: "نسخهٔ راه‌دور",
+    loadingVersion: "در حال بررسی…",
+    notAvailable: "گزارش نشده",
+    remoteFailed: "بررسی نسخهٔ راه‌دور ناموفق بود: {message}",
+    update: "به‌روزرسانی داده blocklist",
+    customLink: "پیوند سفارشی…",
+    deleteTitle: "حذف داده blocklist",
+    deleteConfirm:
+      "LoyalsoldierSite.dat حذف شود؟ حالت blocklist تا بارگیری دوباره کار نمی‌کند.",
+    deleted: "داده blocklist حذف شد",
+    noUpdateGeosite:
+      "سرویس در صورت نبودن geosite.dat هنگام راه‌اندازی آن را بارگیری می‌کند؛ اینجا عمل به‌روزرسانی جداگانه‌ای وجود ندارد.",
+    noUpdateGeoip:
+      "سرویس در صورت نبودن geoip.dat هنگام راه‌اندازی آن را بارگیری می‌کند؛ اینجا عمل به‌روزرسانی جداگانه‌ای وجود ندارد.",
+    openPicker: "دسته‌های جغرافیایی",
+    picked: "عبارت انتخاب‌شده",
+    copy: "کپی",
+    copied: "عبارت کپی شد",
+    coreSkew:
+      "هستهٔ در حال اجرا نسخهٔ بارگذاری‌شده هنگام راه‌اندازی را نگه می‌دارد؛ پس از جایگزینی پرونده، هسته را دوباره راه‌اندازی کنید یا قوانین را ذخیره کنید.",
+  },
   tun: {
     routeScript: {
       title: "اسکریپت مسیر سفارشی TUN",

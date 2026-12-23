@@ -871,6 +871,48 @@ export default {
     saveFailed: "Failed to update blocklist data: {message}",
     alreadyUpToDate: "Blocklist data is already the latest version ({version})",
   },
+  geoAssets: {
+    title: "Geo assets",
+    subtitle: "Availability, size, dates and updates",
+    hint: "The three geo files the category picker and routing rules read. The service looks for them in the rule-data directory.",
+    loading: "Loading geo assets",
+    assetsFailed: "Could not load geo assets: {message}",
+    versionsFailed: "Could not load local versions: {message}",
+    kinds: {
+      site: "Sites",
+      ip: "IP addresses",
+    },
+    state: {
+      available: "Available",
+      missing: "Missing",
+      unreadable: "Unreadable",
+    },
+    size: "Size",
+    modified: "Modified",
+    countsLabel: "Contents",
+    counts: "{tags} categories, {entries} entries",
+    localVersion: "Local version",
+    remoteVersion: "Remote version",
+    loadingVersion: "Checking…",
+    notAvailable: "Not reported",
+    remoteFailed: "Could not check the remote version: {message}",
+    update: "Update blocklist data",
+    customLink: "Custom link…",
+    deleteTitle: "Delete blocklist data",
+    deleteConfirm:
+      "Delete LoyalsoldierSite.dat? Blocklist mode stops working until it is downloaded again.",
+    deleted: "Blocklist data deleted",
+    noUpdateGeosite:
+      "The service downloads geosite.dat when it is missing at startup; there is no separate update action here.",
+    noUpdateGeoip:
+      "The service downloads geoip.dat when it is missing at startup; there is no separate update action here.",
+    openPicker: "Geo categories",
+    picked: "Selected expression",
+    copy: "Copy",
+    copied: "Expression copied",
+    coreSkew:
+      "A running core keeps the copy it loaded at startup; restart the core or save rules after replacing a file.",
+  },
   tun: {
     routeScript: {
       title: "TUN Custom Route Script",
