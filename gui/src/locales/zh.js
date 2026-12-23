@@ -397,6 +397,7 @@ export default {
     rule: "规则 {n}",
     resetDefault: "恢复默认",
     errNoRules: "至少一条规则需要填写 DNS 服务器",
+    geoUnsupported: "DNS 规则只能添加来自 geosite.dat 的 geosite 分类。",
   },
   configureServer: {
     required: "必填",

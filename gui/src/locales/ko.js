@@ -407,6 +407,8 @@ export default {
     rule: "규칙 {n}",
     resetDefault: "기본값으로 재설정",
     errNoRules: "DNS 서버가 있는 규칙이 하나 이상 필요합니다",
+    geoUnsupported:
+      "DNS 규칙에는 geosite.dat의 geosite 분류만 추가할 수 있습니다.",
   },
   configureServer: {
     required: "필수",

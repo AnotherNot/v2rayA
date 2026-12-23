@@ -408,6 +408,8 @@ export default {
     rule: "قانون {n}",
     resetDefault: "بازنشانی به پیش‌فرض‌ها",
     errNoRules: "دست‌کم یک قانون به سرور DNS نیاز دارد",
+    geoUnsupported:
+      "قوانین DNS فقط دسته‌های geosite را از geosite.dat می‌پذیرند.",
   },
   configureServer: {
     required: "الزامی",

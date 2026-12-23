@@ -14,9 +14,11 @@ import {
   type VueWrapper,
 } from "@vue/test-utils";
 import { mountWithApp } from "@/test/mount";
+import { closeAllDialogs } from "@/composables/useDialog";
 import { closeAllNotices, noticeState } from "@/composables/useNotify";
+import DialogHost from "@/components/hosts/DialogHost.vue";
 import en from "@/locales/en";
-import type { Setting } from "@/api/types";
+import type { GeoSelection, Setting } from "@/api/types";
 
 const api = vi.hoisted(() => ({
   getDnsRules: vi.fn(),
@@ -27,13 +29,21 @@ const api = vi.hoisted(() => ({
   getDnsSource: vi.fn(),
   putDnsSource: vi.fn(),
   deleteDnsSource: vi.fn(),
+  getGeoAssets: vi.fn(),
+  getGeoTags: vi.fn(),
+  getGeoTag: vi.fn(),
+  getGeoDomains: vi.fn(),
 }));
 vi.mock("@/api", () => api);
 
 import Dns from "./Dns.vue";
+import GeoPicker from "./routingA/GeoPicker.vue";
 import RuleSource from "./RuleSource.vue";
 
 enableAutoUnmount(afterEach);
+afterEach(() => {
+  closeAllDialogs();
+});
 afterAll(() => vi.unstubAllGlobals());
 
 function button(w: VueWrapper, text: string) {
@@ -54,6 +64,25 @@ function servers(w: VueWrapper) {
     w,
     ".v-text-field:not(.v-select) input",
   );
+}
+
+function domains(w: VueWrapper) {
+  return w.findAll<HTMLTextAreaElement>('textarea:not([aria-hidden="true"])');
+}
+
+function pickerButtons(w: VueWrapper) {
+  return w.findAll('[data-testid="dns-geo-picker"]');
+}
+
+async function settle() {
+  await flushPromises();
+  await flushPromises();
+}
+
+async function openGeoPicker(w: VueWrapper, host: VueWrapper, index = 0) {
+  await pickerButtons(w)[index].trigger("click");
+  await settle();
+  return host.getComponent(GeoPicker);
 }
 
 /** the rule editor's outbounds follow the mode select, which comes first */
@@ -112,6 +141,65 @@ describe("the DNS settings dialog", () => {
       alreadyUpToDate: false,
     });
     api.deleteDnsSource.mockReset().mockResolvedValue({});
+    api.getGeoAssets.mockReset().mockResolvedValue({
+      assets: [
+        {
+          name: "geosite.dat",
+          kind: "site",
+          available: true,
+          size: 2294341,
+          mtime: "2026-09-28T20:34:24Z",
+          tags: 1542,
+          entries: 109702,
+        },
+        {
+          name: "LoyalsoldierSite.dat",
+          kind: "site",
+          available: true,
+          size: 11808089,
+          mtime: "2026-12-15T22:04:00Z",
+          tags: 1568,
+          entries: 544337,
+        },
+        {
+          name: "geoip.dat",
+          kind: "ip",
+          available: true,
+          size: 23330258,
+          mtime: "2026-09-28T20:34:23Z",
+          tags: 253,
+          entries: 1381586,
+        },
+      ],
+    });
+    api.getGeoTags.mockReset().mockResolvedValue({
+      file: "geosite.dat",
+      kind: "site",
+      total: 1,
+      offset: 0,
+      limit: 50,
+      tags: [{ name: "GOOGLE", count: 964, attrs: ["cn"] }],
+    });
+    api.getGeoTag.mockReset().mockResolvedValue({
+      file: "geosite.dat",
+      kind: "site",
+      tag: "GOOGLE",
+      count: 964,
+      filteredCount: 964,
+      attrs: { cn: 126 },
+      offset: 0,
+      limit: 50,
+      entries: [{ value: "www.example.com", type: "domain", attrs: ["cn"] }],
+    });
+    api.getGeoDomains.mockReset().mockResolvedValue({
+      file: "geosite.dat",
+      kind: "site",
+      q: "",
+      total: 0,
+      offset: 0,
+      limit: 50,
+      matches: [],
+    });
   });
 
   test("loads the fields and outbound choices, then saves the legacy array body", async () => {
@@ -361,6 +449,217 @@ describe("the DNS settings dialog", () => {
     expect(api.putDnsRules).not.toHaveBeenCalled();
     expect(api.putSetting).not.toHaveBeenCalled();
     expect(w.emitted("close")).toEqual([[]]);
+  });
+
+  test("opens the site picker for a rule and appends the picked tag to that rule only", async () => {
+    const w = mountWithApp(Dns);
+    const host = mountWithApp(DialogHost);
+    await settle();
+    const picker = await openGeoPicker(w, host, 0);
+    expect(picker.props("kind")).toBe("site");
+    expect(picker.props("allowedFiles")).toEqual(["geosite.dat"]);
+    expect(picker.props("allowAttrs")).toBe(false);
+    expect(api.getGeoAssets).toHaveBeenCalledOnce();
+    expect(api.getGeoTags).toHaveBeenCalledWith(
+      expect.objectContaining({ file: "geosite.dat" }),
+    );
+    expect(picker.text()).not.toContain(en.routingA.geoPicker.ip);
+    expect(picker.text()).not.toContain("LoyalsoldierSite.dat");
+    expect(
+      picker.get('[data-testid="geo-insert"]').attributes("disabled"),
+    ).toBeDefined();
+
+    await picker.get('[data-testid="geo-tag"]').trigger("click");
+    await settle();
+    await picker.get('[data-testid="geo-insert"]').trigger("click");
+    await settle();
+
+    expect(domains(w).map((input) => input.element.value)).toEqual([
+      "geosite:cn\ndomain:example.com\ngeosite:google",
+      "",
+    ]);
+    expect(host.findComponent(GeoPicker).exists()).toBe(false);
+  });
+
+  test("appends cleanly to existing lines and inserts into an empty rule without touching others", async () => {
+    api.getDnsRules.mockResolvedValue({
+      rules: [
+        {
+          server: "https://dns.example/dns-query",
+          domains: "geosite:cn\n",
+          outbound: "regional",
+        },
+        { server: "192.0.2.1", domains: "", outbound: "direct" },
+        {
+          server: "198.51.100.1",
+          domains: "domain:example.com",
+          outbound: "proxy",
+        },
+      ],
+    });
+    const w = mountWithApp(Dns);
+    const host = mountWithApp(DialogHost);
+    await settle();
+
+    let picker = await openGeoPicker(w, host, 0);
+    await picker.get('[data-testid="geo-tag"]').trigger("click");
+    await settle();
+    await picker.get('[data-testid="geo-insert"]').trigger("click");
+    await settle();
+    expect(domains(w).map((input) => input.element.value)).toEqual([
+      "geosite:cn\ngeosite:google",
+      "",
+      "domain:example.com",
+    ]);
+
+    picker = await openGeoPicker(w, host, 1);
+    await picker.get('[data-testid="geo-tag"]').trigger("click");
+    await settle();
+    await picker.get('[data-testid="geo-insert"]').trigger("click");
+    await settle();
+    expect(domains(w).map((input) => input.element.value)).toEqual([
+      "geosite:cn\ngeosite:google",
+      "geosite:google",
+      "domain:example.com",
+    ]);
+  });
+
+  test("closes the picker without a selection as a no-op", async () => {
+    const w = mountWithApp(Dns);
+    const host = mountWithApp(DialogHost);
+    await settle();
+    const before = domains(w).map((input) => input.element.value);
+
+    let picker = await openGeoPicker(w, host, 0);
+    expect(
+      picker.get('[data-testid="geo-insert"]').attributes("disabled"),
+    ).toBeDefined();
+    await picker.get('[data-testid="geo-cancel"]').trigger("click");
+    await settle();
+    expect(host.findComponent(GeoPicker).exists()).toBe(false);
+    expect(domains(w).map((input) => input.element.value)).toEqual(before);
+
+    picker = await openGeoPicker(w, host, 0);
+    await picker.get('[data-testid="geo-tag"]').trigger("click");
+    await settle();
+    await picker.get('[data-testid="geo-cancel"]').trigger("click");
+    await settle();
+    expect(domains(w).map((input) => input.element.value)).toEqual(before);
+    expect(w.emitted("close")).toBeUndefined();
+  });
+
+  test("disables the rule picker while saving", async () => {
+    let finish!: (value: unknown) => void;
+    api.putDnsRules.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const w = mountWithApp(Dns);
+    await settle();
+    await servers(w)[0].setValue("192.0.2.1");
+    await w.get("form").trigger("submit");
+    await Promise.resolve();
+    for (const action of pickerButtons(w))
+      expect(action.attributes("disabled")).toBeDefined();
+    finish({});
+    await settle();
+    for (const action of pickerButtons(w))
+      expect(action.attributes("disabled")).toBeUndefined();
+  });
+
+  test("shows the picker's unavailable state when geosite.dat cannot be read", async () => {
+    api.getGeoAssets.mockResolvedValue({
+      assets: [
+        {
+          name: "geosite.dat",
+          kind: "site",
+          available: false,
+          errorCode: "GEO_ASSET_MISSING",
+        },
+        {
+          name: "LoyalsoldierSite.dat",
+          kind: "site",
+          available: false,
+          errorCode: "GEO_ASSET_MISSING",
+        },
+        {
+          name: "geoip.dat",
+          kind: "ip",
+          available: false,
+          errorCode: "GEO_ASSET_MISSING",
+        },
+      ],
+    });
+    const w = mountWithApp(Dns);
+    const host = mountWithApp(DialogHost);
+    await settle();
+    const picker = await openGeoPicker(w, host, 0);
+    expect(picker.get('[data-testid="geo-asset-error"]').text()).toContain(
+      "geosite.dat",
+    );
+    expect(
+      picker.get('[data-testid="geo-insert"]').attributes("disabled"),
+    ).toBeDefined();
+    expect(
+      picker.get('[data-testid="geo-search"] input').attributes("disabled"),
+    ).toBeDefined();
+    expect(api.getGeoTags).not.toHaveBeenCalled();
+  });
+
+  test("rejects picker results the DNS backend cannot expand", async () => {
+    const w = mountWithApp(Dns);
+    const host = mountWithApp(DialogHost);
+    await settle();
+    const original = stored[0].domains;
+    const rejected: GeoSelection[] = [
+      {
+        kind: "site",
+        file: "LoyalsoldierSite.dat",
+        tag: "GFW",
+        attrs: [],
+        expression: 'ext:"LoyalsoldierSite.dat:gfw"',
+      },
+      {
+        kind: "site",
+        file: "LoyalsoldierSite.dat",
+        tag: "GFW",
+        attrs: [],
+        expression: "geosite:gfw",
+      },
+      {
+        kind: "site",
+        file: "geosite.dat",
+        tag: "GOOGLE",
+        attrs: ["cn"],
+        expression: "geosite:google@cn",
+      },
+      {
+        kind: "ip",
+        file: "geoip.dat",
+        tag: "PRIVATE",
+        attrs: [],
+        expression: "geoip:private",
+      },
+      {
+        kind: "site",
+        file: "geosite.dat",
+        tag: "GOOGLE",
+        attrs: [],
+        expression: "geosite:google\ninjected",
+      },
+    ];
+    for (const selection of rejected) {
+      closeAllNotices();
+      const picker = await openGeoPicker(w, host, 0);
+      picker.vm.$emit("close", selection);
+      await settle();
+      expect(domains(w)[0].element.value).toBe(original);
+      expect(domains(w)[1].element.value).toBe(stored[1].domains);
+      expect(noticeState.current?.kind).toBe("warning");
+      expect(noticeState.current?.text).toBe(en.dns.geoUnsupported);
+      expect(host.findComponent(GeoPicker).exists()).toBe(false);
+    }
   });
 
   test("an import shows the rules the source brought, not the ones that were loaded", async () => {
