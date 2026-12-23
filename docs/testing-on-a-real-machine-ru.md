@@ -613,13 +613,16 @@ URL, сканирует все отслеживаемые текстовые ф�
 условия:
 
 - `V2RAYA_V2RAY_BIN` — путь к собранному бинарнику `v2raya_core`.
-- `V2RAYA_TEST_ASSETS` — либо каталог с `geosite.dat` и `geoip.dat`, либо
-  литерал `synthetic`. `synthetic` просит тест сгенерировать минимальную
-  geo-базу во временном каталоге: теги geosite `GEOLOCATION-!CN`, `GOOGLE`,
-  `CN` только с именами `.test`, и теги geoip `PRIVATE`, `CN`, `HK`, `MO`
-  только с loopback, частными и TEST-NET диапазонами. Загрузка и настоящие
-  хосты не участвуют. `TestSyntheticLiveAssetsUseReservedNames` проверяет
-  сгенерированные файлы в обычном наборе тестов.
+- `V2RAYA_TEST_ASSETS` — либо каталог с `geosite.dat`,
+  `LoyalsoldierSite.dat` и `geoip.dat`, либо литерал `synthetic`. `synthetic`
+  просит тест сгенерировать минимальную geo-базу во временном каталоге: теги
+  geosite `GEOLOCATION-!CN`, `GOOGLE`, `CN`, `GFW`, `GREATFIRE` только с
+  именами `.test`, записанные одинаково в `geosite.dat` и
+  `LoyalsoldierSite.dat` (последний читает режим blocklist), и теги geoip
+  `PRIVATE`, `CN`, `HK`, `MO` только с loopback, частными и TEST-NET
+  диапазонами. Загрузка и настоящие хосты не участвуют.
+  `TestSyntheticLiveAssetsUseReservedNames` проверяет сгенерированные файлы в
+  обычном наборе тестов.
 
 Запуск:
 

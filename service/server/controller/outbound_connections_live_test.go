@@ -256,9 +256,10 @@ func syntheticCIDR(t *testing.T, addr string, prefix uint32) *routercommon.CIDR 
 }
 
 // writeSyntheticAssets writes the minimum geo database the live tests route
-// through: GEOLOCATION-!CN, GOOGLE and CN in geosite.dat, and PRIVATE, CN, HK
-// and MO in geoip.dat. The names and networks are reserved, so no real host or
-// provider data is needed to run the tests.
+// through: GEOLOCATION-!CN, GOOGLE, CN, GFW and GREATFIRE in geosite.dat and
+// LoyalsoldierSite.dat (blocklist mode reads asset.BlocklistAsset), and
+// PRIVATE, CN, HK and MO in geoip.dat. The names and networks are reserved, so
+// no real host or provider data is needed to run the tests.
 func writeSyntheticAssets(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -273,6 +274,12 @@ func writeSyntheticAssets(t *testing.T) string {
 		{CountryCode: "CN", Domain: []*routercommon.Domain{
 			{Type: routercommon.Domain_RootDomain, Value: "cn.test"},
 		}},
+		{CountryCode: "GFW", Domain: []*routercommon.Domain{
+			{Type: routercommon.Domain_RootDomain, Value: "foreign.test"},
+		}},
+		{CountryCode: "GREATFIRE", Domain: []*routercommon.Domain{
+			{Type: routercommon.Domain_RootDomain, Value: "foreign.test"},
+		}},
 	}}
 	geoip := &routercommon.GeoIPList{Entry: []*routercommon.GeoIP{
 		{CountryCode: "PRIVATE", Cidr: []*routercommon.CIDR{
@@ -285,6 +292,7 @@ func writeSyntheticAssets(t *testing.T) string {
 		{CountryCode: "MO", Cidr: []*routercommon.CIDR{syntheticCIDR(t, "192.0.2.0", 24)}},
 	}}
 	writeProtoFile(t, filepath.Join(dir, "geosite.dat"), site)
+	writeProtoFile(t, filepath.Join(dir, "LoyalsoldierSite.dat"), site)
 	writeProtoFile(t, filepath.Join(dir, "geoip.dat"), geoip)
 	return dir
 }
@@ -480,27 +488,34 @@ func TestLiveTestsSkipWithoutEnvVars(t *testing.T) {
 
 func TestSyntheticLiveAssetsUseReservedNames(t *testing.T) {
 	dir := writeSyntheticAssets(t)
-	siteRaw, err := os.ReadFile(filepath.Join(dir, "geosite.dat"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var site routercommon.GeoSiteList
-	if err := proto.Unmarshal(siteRaw, &site); err != nil {
-		t.Fatal(err)
-	}
-	siteTags := make(map[string]bool)
-	for _, entry := range site.Entry {
-		siteTags[entry.CountryCode] = true
-		for _, domain := range entry.Domain {
-			if !strings.HasSuffix(domain.Value, ".test") {
-				t.Fatalf("synthetic geosite entry %s names non-reserved domain %q", entry.CountryCode, domain.Value)
+	siteFiles := map[string][]byte{}
+	for _, name := range []string{"geosite.dat", "LoyalsoldierSite.dat"} {
+		siteRaw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		siteFiles[name] = siteRaw
+		var site routercommon.GeoSiteList
+		if err := proto.Unmarshal(siteRaw, &site); err != nil {
+			t.Fatal(err)
+		}
+		siteTags := make(map[string]bool)
+		for _, entry := range site.Entry {
+			siteTags[entry.CountryCode] = true
+			for _, domain := range entry.Domain {
+				if !strings.HasSuffix(domain.Value, ".test") {
+					t.Fatalf("synthetic %s entry %s names non-reserved domain %q", name, entry.CountryCode, domain.Value)
+				}
+			}
+		}
+		for _, tag := range []string{"GEOLOCATION-!CN", "GOOGLE", "CN", "GFW", "GREATFIRE"} {
+			if !siteTags[tag] {
+				t.Fatalf("synthetic %s lacks tag %s: %v", name, tag, siteTags)
 			}
 		}
 	}
-	for _, tag := range []string{"GEOLOCATION-!CN", "GOOGLE", "CN"} {
-		if !siteTags[tag] {
-			t.Fatalf("synthetic geosite.dat lacks tag %s: %v", tag, siteTags)
-		}
+	if string(siteFiles["geosite.dat"]) != string(siteFiles["LoyalsoldierSite.dat"]) {
+		t.Fatal("synthetic geosite.dat and LoyalsoldierSite.dat bytes differ")
 	}
 	ipRaw, err := os.ReadFile(filepath.Join(dir, "geoip.dat"))
 	if err != nil {

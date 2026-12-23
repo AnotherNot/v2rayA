@@ -618,13 +618,16 @@ The opt-in real-core tests live in
 gates:
 
 - `V2RAYA_V2RAY_BIN` — path to a built `v2raya_core` binary.
-- `V2RAYA_TEST_ASSETS` — either a directory containing `geosite.dat` and
-  `geoip.dat`, or the literal `synthetic`. `synthetic` asks the test to
-  generate the minimum geo database in a temporary directory: geosite tags
-  `GEOLOCATION-!CN`, `GOOGLE`, `CN` with only `.test` names and geoip tags
+- `V2RAYA_TEST_ASSETS` — either a directory containing `geosite.dat`,
+  `LoyalsoldierSite.dat` and `geoip.dat`, or the literal `synthetic`.
+  `synthetic` asks the test to generate the minimum geo database in a temporary
+  directory: geosite tags `GEOLOCATION-!CN`, `GOOGLE`, `CN`, `GFW`,
+  `GREATFIRE` with only `.test` names, written identically to `geosite.dat`
+  and `LoyalsoldierSite.dat` (blocklist mode reads the latter), and geoip tags
   `PRIVATE`, `CN`, `HK`, `MO` with only loopback, private and TEST-NET ranges.
-  No download and no real host is involved. `TestSyntheticLiveAssetsUseReservedNames`
-  validates the generated files in the default suite.
+  No download and no real host is involved.
+  `TestSyntheticLiveAssetsUseReservedNames` validates the generated files in
+  the default suite.
 
 Run them with:
 
