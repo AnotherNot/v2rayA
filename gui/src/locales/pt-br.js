@@ -886,6 +886,48 @@ export default {
     alreadyUpToDate:
       "Os dados de blocklist já estão na versão mais recente ({version})",
   },
+  geoAssets: {
+    title: "Ativos geográficos",
+    subtitle: "Disponibilidade, tamanho, datas e atualizações",
+    hint: "Os três arquivos geográficos que o seletor de categorias e as regras de roteamento leem. O serviço os procura no diretório de dados de regras.",
+    loading: "Carregando ativos geográficos",
+    assetsFailed: "Não foi possível carregar os ativos geográficos: {message}",
+    versionsFailed: "Não foi possível carregar as versões locais: {message}",
+    kinds: {
+      site: "Sites",
+      ip: "Endereços IP",
+    },
+    state: {
+      available: "Disponível",
+      missing: "Ausente",
+      unreadable: "Ilegível",
+    },
+    size: "Tamanho",
+    modified: "Modificado",
+    countsLabel: "Conteúdo",
+    counts: "{tags} categorias, {entries} entradas",
+    localVersion: "Versão local",
+    remoteVersion: "Versão remota",
+    loadingVersion: "Verificando…",
+    notAvailable: "Não informado",
+    remoteFailed: "Não foi possível verificar a versão remota: {message}",
+    update: "Atualizar dados de blocklist",
+    customLink: "Link personalizado…",
+    deleteTitle: "Excluir dados de blocklist",
+    deleteConfirm:
+      "Excluir LoyalsoldierSite.dat? O modo blocklist para de funcionar até o arquivo ser baixado novamente.",
+    deleted: "Dados de blocklist excluídos",
+    noUpdateGeosite:
+      "O serviço baixa geosite.dat quando ele está ausente na inicialização; não há uma ação de atualização separada aqui.",
+    noUpdateGeoip:
+      "O serviço baixa geoip.dat quando ele está ausente na inicialização; não há uma ação de atualização separada aqui.",
+    openPicker: "Categorias geográficas",
+    picked: "Expressão selecionada",
+    copy: "Copiar",
+    copied: "Expressão copiada",
+    coreSkew:
+      "Um núcleo em execução mantém a cópia carregada na inicialização; reinicie o núcleo ou salve as regras após substituir um arquivo.",
+  },
   tun: {
     routeScript: {
       title: "Script de rota personalizado do TUN",

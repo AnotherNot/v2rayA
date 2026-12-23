@@ -14,6 +14,7 @@ import DocsLink from "@/components/DocsLink.vue";
 import CustomInboundDialog from "@/dialogs/settings/CustomInbound.vue";
 import DnsDialog from "@/dialogs/settings/Dns.vue";
 import DomainsExcludedDialog from "@/dialogs/settings/DomainsExcluded.vue";
+import GeoAssetsDialog from "@/dialogs/settings/GeoAssets.vue";
 import GfwListDialog from "@/dialogs/settings/GfwList.vue";
 import PortsDialog from "@/dialogs/settings/Ports.vue";
 import RoutingADialog from "@/dialogs/settings/RoutingA.vue";
@@ -193,6 +194,11 @@ async function openGfwList() {
     { localVersion: localBlocklistVersion.value },
     { width: 520 },
   ).result;
+  if (changed) settings.load().catch(() => {});
+}
+async function openGeoAssets() {
+  const changed = await open<boolean>(GeoAssetsDialog, {}, { width: 720 })
+    .result;
   if (changed) settings.load().catch(() => {});
 }
 const openDomains = () => open(DomainsExcludedDialog, {}, { width: 520 });
@@ -381,6 +387,12 @@ defineExpose({ sync: () => settings.load() });
           :subtitle="t('operations.configure')"
           action
           @click="openRoutingA"
+        />
+        <SettingRow
+          :title="t('geoAssets.title')"
+          :subtitle="t('geoAssets.subtitle')"
+          action
+          @click="openGeoAssets"
         />
         <SettingRow
           :title="t('gfwList.title')"

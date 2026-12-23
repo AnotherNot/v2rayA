@@ -865,6 +865,48 @@ export default {
     saveFailed: "blocklist 데이터 업데이트 실패: {message}",
     alreadyUpToDate: "blocklist 데이터는 이미 최신 버전입니다({version})",
   },
+  geoAssets: {
+    title: "지오 자산",
+    subtitle: "가용성, 크기, 날짜 및 업데이트",
+    hint: "분류 선택기와 라우팅 규칙이 읽는 세 개의 지오 파일입니다. 서비스는 규칙 데이터 디렉터리에서 이 파일들을 찾습니다.",
+    loading: "지오 자산 불러오는 중",
+    assetsFailed: "지오 자산을 불러오지 못했습니다: {message}",
+    versionsFailed: "로컬 버전을 불러오지 못했습니다: {message}",
+    kinds: {
+      site: "사이트",
+      ip: "IP 주소",
+    },
+    state: {
+      available: "사용 가능",
+      missing: "없음",
+      unreadable: "읽을 수 없음",
+    },
+    size: "크기",
+    modified: "수정일",
+    countsLabel: "내용",
+    counts: "분류 {tags}개, 항목 {entries}개",
+    localVersion: "로컬 버전",
+    remoteVersion: "원격 버전",
+    loadingVersion: "확인 중…",
+    notAvailable: "보고되지 않음",
+    remoteFailed: "원격 버전을 확인하지 못했습니다: {message}",
+    update: "blocklist 데이터 업데이트",
+    customLink: "사용자 지정 링크…",
+    deleteTitle: "blocklist 데이터 삭제",
+    deleteConfirm:
+      "LoyalsoldierSite.dat을 삭제할까요? 다시 다운로드할 때까지 blocklist 모드가 작동하지 않습니다.",
+    deleted: "blocklist 데이터가 삭제됨",
+    noUpdateGeosite:
+      "서비스는 시작 시 geosite.dat이 없으면 다운로드합니다. 여기에 별도의 업데이트 작업은 없습니다.",
+    noUpdateGeoip:
+      "서비스는 시작 시 geoip.dat이 없으면 다운로드합니다. 여기에 별도의 업데이트 작업은 없습니다.",
+    openPicker: "지오 분류",
+    picked: "선택한 표현식",
+    copy: "복사",
+    copied: "표현식이 복사됨",
+    coreSkew:
+      "실행 중인 코어는 시작 시 불러온 사본을 유지합니다. 파일을 바꾼 뒤에는 코어를 다시 시작하거나 규칙을 저장하세요.",
+  },
   tun: {
     routeScript: {
       title: "TUN 사용자 지정 라우트 스크립트",
