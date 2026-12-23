@@ -674,6 +674,61 @@ export default {
       groupInvalid:
         'O grupo "{outbound}" tem um nome inválido. Use letras latinas, dígitos e sublinhado, começando por uma letra, com até 10 caracteres.',
       groupMissing: 'A saída "{outbound}" não existe.',
+      chooseCategory: "Escolher categoria geográfica",
+    },
+    geoPicker: {
+      open: "Categorias geográficas",
+      title: "Escolher uma categoria geográfica",
+      kind: "Tipo de categoria",
+      site: "Sites",
+      ip: "Endereços IP",
+      file: "Arquivo geográfico",
+      unavailable: "Indisponível",
+      loading: "Carregando dados geográficos",
+      retry: "Tentar novamente",
+      assetInfo: "{size}, atualizado em {time}",
+      coreSkew:
+        "Um arquivo alterado pode exigir a reinicialização do núcleo para que as regras o usem.",
+      assetMissing: "O arquivo geográfico {file} está ausente.",
+      assetUnreadable: "Não foi possível ler o arquivo geográfico {file}.",
+      assetMissingHint:
+        "Instale ou atualize os dados geográficos e reabra esta caixa de diálogo.",
+      assetUnreadableHint:
+        "O arquivo está corrompido ou é grande demais; reinstale os dados geográficos.",
+      search: "Pesquisar",
+      searchTags: "Nome da tag, por exemplo GOOGLE ou CATEGORY",
+      searchDomains: "Trecho do domínio (pelo menos 2 caracteres)",
+      mode: "Modo de pesquisa",
+      modeTags: "Categorias",
+      modeDomains: "Domínios",
+      categories: "Categorias",
+      domains: "Domínios",
+      entries: "Entradas",
+      count: "{n} entradas",
+      filteredCount: "{filtered} de {total}",
+      loaded: "{shown} de {total}",
+      attrCount: "{attr}: {n}",
+      attrs: "Atributos",
+      attrsHint: "Todos os atributos selecionados são obrigatórios (AND).",
+      allAttrs: "Todas as entradas",
+      empty: "Nenhuma categoria",
+      noResults: "Nenhuma correspondência",
+      selectTagHint: "Selecione uma categoria para visualizar suas entradas.",
+      loadMore: "Carregar mais",
+      prev: "Anterior",
+      next: "Próximo",
+      domainMinQuery: "Digite pelo menos 2 caracteres para pesquisar domínios.",
+      insert: "Inserir",
+      copy: "Copiar",
+      copied: "Copiado",
+      cancel: "Cancelar",
+      types: {
+        plain: "Subtrecho",
+        regex: "Regex",
+        domain: "Domínio",
+        full: "Domínio completo",
+        cidr: "CIDR",
+      },
     },
     loading: "Carregando regras",
     resetDefault: "Restaurar padrão",
@@ -698,12 +753,12 @@ export default {
       domain: {
         title: "Domínios",
         description:
-          "full corresponde a um único host exato; domain corresponde a um domínio e seus subdomínios; várias entradas na mesma chamada são OU. contains e valores sem prefixo correspondem a um trecho literal; regexp é um padrão RE2 sem âncora, então ancore como (^{'|'}\\.)example\\.com$ para corresponder ao domínio e aos subdomínios. Linhas separadas são avaliadas em ordem e a primeira correspondência prevalece; geosite seleciona uma categoria.",
+          "full corresponde a um único host exato; domain corresponde a um domínio e seus subdomínios; várias entradas na mesma chamada são OU. contains e valores sem prefixo correspondem a um trecho literal; regexp é um padrão RE2 sem âncora, então ancore como (^{'|'}\\.)example\\.com$ para corresponder ao domínio e aos subdomínios. Linhas separadas são avaliadas em ordem e a primeira correspondência prevalece; geosite seleciona uma categoria. O seletor de categorias insere entradas geosite e geoip; um atributo {'@'} após a categoria (por exemplo, geosite:apple{'@'}cn) exige todos os atributos listados.",
       },
       ip: {
         title: "Endereços IP",
         description:
-          "Corresponda a um endereço IP, intervalo CIDR ou lista geoip. Coloque endereços IPv6 entre aspas.",
+          "Corresponda a um endereço IP, intervalo CIDR ou lista geoip. Coloque endereços IPv6 entre aspas. O seletor de categorias pode inserir listas geoip.",
       },
       ports: {
         title: "Portas e protocolos",
@@ -945,5 +1000,15 @@ export default {
     TUN_SCRIPT_ACK_REQUIRED:
       "Confirme que os scripts de rota do TUN são executados como root.",
     CUSTOM_INBOUND_INVALID: "Entrada personalizada inválida {field}: {value}",
+    INVALID_GEO_FILE: "Arquivo geográfico inválido: {file}.",
+    UNKNOWN_GEO_TAGS:
+      "Tags geográficas desconhecidas: {tags}. Instale os arquivos que as contêm ou corrija a regra.",
+    GEO_ASSET_MISSING: "O arquivo geográfico {file} está ausente.",
+    GEO_ASSET_UNREADABLE: "Não foi possível ler o arquivo geográfico {file}.",
+    GEO_TAG_NOT_FOUND: "A tag geográfica {tag} não foi encontrada em {file}.",
+    GEO_ATTR_NOT_FOUND:
+      "O atributo geográfico {attr} não foi encontrado na tag {tag} em {file}.",
+    GEO_QUERY_TOO_LONG:
+      "A consulta de pesquisa é longa demais; use no máximo {max} caracteres.",
   },
 };

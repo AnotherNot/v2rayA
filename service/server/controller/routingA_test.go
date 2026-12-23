@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -29,6 +30,15 @@ func TestPutRoutingARejectsAnEscapingGeoFile(t *testing.T) {
 
 	if code, errorCode := codeOf(t, recorder); code != common.FAIL || errorCode != "INVALID_GEO_FILE" {
 		t.Fatalf("code=%v errorCode=%v (%s)", code, errorCode, recorder.Body.String())
+	}
+	var response struct {
+		Params map[string]interface{} `json:"params"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode %q: %v", recorder.Body.String(), err)
+	}
+	if file, _ := response.Params["file"].(string); file != "../../etc/passwd" {
+		t.Fatalf("params.file = %v, want ../../etc/passwd; body=%s", response.Params["file"], recorder.Body.String())
 	}
 	var stored string
 	configure.GetRoutingARaw(&stored)

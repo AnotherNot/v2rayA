@@ -173,6 +173,61 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 	}
 }
 
+// LocateAsset returns an existing asset file without creating or replacing
+// anything, unlike GetV2rayLocationAsset, which links a file into the runtime
+// directory. Callers that only read an asset use this so a GET cannot leave
+// links behind.
+func LocateAsset(filename string) (string, error) {
+	if !IsAssetName(filename) {
+		return "", fmt.Errorf("asset name %q must stay inside the asset directory", filename)
+	}
+	var candidates []string
+	if location := os.Getenv("XRAY_LOCATION_ASSET"); location != "" {
+		candidates = append(candidates, filepath.Join(location, filename))
+		if runtime.GOOS != "windows" {
+			candidates = append(candidates,
+				filepath.Join("/usr/local/share", "v2raya", filename),
+				filepath.Join("/usr/share", "v2raya", filename),
+			)
+		}
+	} else if runtime.GOOS != "windows" {
+		if fullpath, err := xdg.SearchDataFile(filepath.Join("v2raya", filename)); err == nil {
+			candidates = append(candidates, fullpath)
+		}
+		candidates = append(candidates,
+			filepath.Join("/usr/local/share", "v2raya", filename),
+			filepath.Join("/usr/share", "v2raya", filename),
+		)
+	} else {
+		candidates = append(candidates, filepath.Join(conf.GetEnvironmentConfig().Config, filename))
+	}
+
+	var firstErr error
+	for _, candidate := range candidates {
+		fi, err := os.Stat(candidate)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if !fi.Mode().IsRegular() {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("asset %q is not a regular file", filename)
+			}
+			continue
+		}
+		return candidate, nil
+	}
+	if firstErr != nil {
+		return "", firstErr
+	}
+	return "", fmt.Errorf("asset %q not found: %w", filename, fs.ErrNotExist)
+}
+
 // linkAsset points link at source and returns the file to read. The asset
 // directory can be the configuration directory, where a regular file is one
 // the user put there: it is used as it is instead of being replaced.

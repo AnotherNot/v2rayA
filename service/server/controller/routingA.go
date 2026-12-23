@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -44,9 +45,14 @@ func PutRoutingA(ctx *gin.Context) {
 	// setting back, and the core's log line is all the user would get.
 	missing, err := dat.Missing(dat.RoutingATags(strings.Join(lines, "\n")))
 	if err != nil {
-		common.ResponseError(ctx, common.Coded("INVALID_GEO_FILE", logError(err), map[string]interface{}{
-			"detail": err.Error(),
-		}))
+		var invalidFile *dat.InvalidGeoFileError
+		if errors.As(err, &invalidFile) {
+			common.ResponseError(ctx, common.Coded("INVALID_GEO_FILE", logError(err), map[string]interface{}{
+				"file": invalidFile.File,
+			}))
+			return
+		}
+		common.ResponseError(ctx, logError(err))
 		return
 	}
 	if len(missing) > 0 {

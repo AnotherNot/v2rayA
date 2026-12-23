@@ -571,6 +571,10 @@ on loopback.
 | GET | `/api/ports` | — | the ports object directly under `data`; `vmessLink` appears when the VMess inbound is on |
 | PUT | `/api/ports` | the ports object | restarts the core; 0 closes an inbound |
 | GET | `/api/touch` | — | current nodes and connections |
+| GET | `/api/geo/assets` | — | metadata for `geosite.dat`, `LoyalsoldierSite.dat` and `geoip.dat`; missing or unreadable files stay in the array with `available:false` and `errorCode` |
+| GET | `/api/geo/tags` | — | `?file=&q=&limit=&offset=`; paged category metadata |
+| GET | `/api/geo/tag` | — | `?file=&name=&attr=&q=&limit=&offset=`; paged entries; `attr` is `@`-separated and AND-ed; `q` and `attr` only for site files |
+| GET | `/api/geo/domains` | — | `?file=&q=&limit=&offset=`; site files only; `q` needs at least 2 characters; grouped domain matches |
 
 ## 10. Automated coverage
 
