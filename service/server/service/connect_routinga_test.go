@@ -50,8 +50,8 @@ func TestDisconnectDefaultProxyRefusesBuiltInRoutingATemplateInRoutingMode(t *te
 			t.Fatalf("%s removed default proxy member after rejection: %+v", mode, got)
 		}
 	}
-	// Deleting the last connected node stops the core instead of generating
-	// a template, so emptying proxy then is allowed.
+	// Even with no other connected group, an explicit disconnect of the last
+	// member is refused while allowlist mode requires proxy.
 	if err := configure.ClearConnects("keep"); err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +59,8 @@ func TestDisconnectDefaultProxyRefusesBuiltInRoutingATemplateInRoutingMode(t *te
 	if err := configure.SetSetting(setting); err != nil {
 		t.Fatal(err)
 	}
-	if err := Disconnect(member, false); err != nil {
-		t.Fatalf("disconnect of the last connected node: %v", err)
+	if err := Disconnect(member, false); err == nil || !strings.Contains(err.Error(), "proxy") {
+		t.Fatalf("disconnect of the last connected node error = %v, want active mode refusal", err)
 	}
 }
 

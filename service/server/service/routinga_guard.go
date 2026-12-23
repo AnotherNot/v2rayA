@@ -71,22 +71,6 @@ func CheckOutboundRequiredByActiveRouting(outbound string) error {
 	return fmt.Errorf("cannot empty outbound group %q: active %s routing sends matching traffic to it; keep at least one member or change the mode first", outbound, reason)
 }
 
-// hasConnectedMembersOutside reports whether removing outbound's members
-// would still leave another group populated. When nothing remains, config
-// generation stops the core instead of emitting a template with missing
-// outbounds, so emptying the last connected group is allowed.
-func hasConnectedMembersOutside(outbound string) bool {
-	for _, name := range configure.GetOutbounds() {
-		if name == outbound {
-			continue
-		}
-		if members := configure.GetConnectedServersByOutbound(name); members != nil && members.Len() > 0 {
-			return true
-		}
-	}
-	return false
-}
-
 // BoundCustomInboundsError names the custom inbounds bound to outbound the
 // way DeleteOutbound reports them. It returns nil when none are bound. action
 // completes "cannot <action> outbound group ..." ("delete", "empty").
