@@ -252,6 +252,10 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 			switch ci.OutboundType {
 			case "direct":
 				// Direct single outbound: route all traffic from this inbound to the bound outbound group
+				if _, ok := t.outNames()[ci.Outbound]; !ok {
+					log.Warn("setInbound: custom inbound %s is bound to outbound %q, which has no connected servers; skipping its rule", ci.Tag, ci.Outbound)
+					break
+				}
 				t.Routing.Rules = append(t.Routing.Rules, coreObj.RoutingRule{
 					Type:        "field",
 					OutboundTag: ci.Outbound,

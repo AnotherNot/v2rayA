@@ -232,12 +232,7 @@ func nocache(c *gin.Context) {
 	c.Header("Expires", "0")
 }
 
-func Run() error {
-	app := conf.GetEnvironmentConfig()
-	security := newSecurityConfig(app)
-	if hasWildcardOrigin(app.CorsOrigins) {
-		return fmt.Errorf("router: --cors-origin must list explicit origins, not *")
-	}
+func newEngine(app *conf.Params, security securityConfig) *gin.Engine {
 	engine := gin.New()
 	//ginpprof.Wrap(engine)
 	engine.Use(gin.Recovery())
@@ -313,6 +308,7 @@ func Run() error {
 		auth.DELETE("connection", controller.DeleteConnection)
 		auth.POST("v2ray", controller.PostV2ray)
 		auth.DELETE("v2ray", controller.DeleteV2ray)
+		auth.GET("nodeLatency", controller.GetNodeLatency)
 		auth.GET("pingLatency", controller.GetPingLatency)
 		auth.GET("httpLatency", controller.GetHttpLatency)
 		auth.GET("httpSpeed", controller.GetHttpSpeed)
@@ -339,6 +335,10 @@ func Run() error {
 		auth.GET("dnsSource", controller.GetDnsSource)
 		auth.PUT("dnsSource", controller.PutDnsSource)
 		auth.DELETE("dnsSource", controller.DeleteDnsSource)
+		auth.GET("geo/assets", controller.GetGeoAssets)
+		auth.GET("geo/tags", controller.GetGeoTags)
+		auth.GET("geo/tag", controller.GetGeoTag)
+		auth.GET("geo/domains", controller.GetGeoDomains)
 		auth.GET("routingA", controller.GetRoutingA)
 		auth.GET("routingSource", controller.GetRoutingSource)
 		auth.PUT("routingSource", controller.PutRoutingSource)
@@ -358,8 +358,17 @@ func Run() error {
 		auth.PUT("domainsExcluded", controller.PutDomainsExcluded)
 		auth.PUT("tproxyWhiteIpGroups", controller.PutTproxyWhiteIpGroups)
 	}
+	return engine
+}
 
-	ServeGUI(root)
+func Run() error {
+	app := conf.GetEnvironmentConfig()
+	security := newSecurityConfig(app)
+	if hasWildcardOrigin(app.CorsOrigins) {
+		return fmt.Errorf("router: --cors-origin must list explicit origins, not *")
+	}
+	engine := newEngine(app, security)
+	ServeGUI(engine.Group(app.BaseUrl))
 
 	var l net.Listener
 	var err error

@@ -1,13 +1,18 @@
 package netguard
 
 import (
+	"bufio"
 	"context"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -224,6 +229,87 @@ func TestWrapClientNilUsesDefault(t *testing.T) {
 	SetAllowPrivate(false)
 	if c := WrapClient(nil); c == nil || c == http.DefaultClient {
 		t.Fatal("a nil client must become a guarded copy, not the shared default")
+	}
+}
+
+// startConnectProxy accepts HTTP CONNECT and tunnels to target. It stands in
+// for the SOCKS inbound a node probe uses without adding a second protocol.
+func startConnectProxy(t *testing.T, target string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				br := bufio.NewReader(conn)
+				req, err := http.ReadRequest(br)
+				if err != nil || req.Method != http.MethodConnect {
+					return
+				}
+				upstream, err := net.Dial("tcp", target)
+				if err != nil {
+					return
+				}
+				defer upstream.Close()
+				if _, err := io.WriteString(conn, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+					return
+				}
+				go func() { _, _ = io.Copy(upstream, br) }()
+				_, _ = io.Copy(conn, upstream)
+			}(conn)
+		}
+	}()
+	return "http://" + ln.Addr().String()
+}
+
+func TestWrapClientPreservesHTTP2AfterCloning(t *testing.T) {
+	SetAllowPrivate(false)
+	t.Cleanup(func() { SetAllowPrivate(false) })
+
+	target := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	target.EnableHTTP2 = true
+	target.StartTLS()
+	defer target.Close()
+
+	cert := target.Certificate()
+	if len(cert.DNSNames) == 0 {
+		t.Fatal("test certificate has no DNS name")
+	}
+	host := cert.DNSNames[0]
+	caPath := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", caPath)
+	withResolver(t, map[string][]string{host: {"93.184.216.34"}})
+
+	proxy := startConnectProxy(t, target.Listener.Addr().String())
+	// Mirrors GetHttpClientWithProxy: only Proxy is set, so Transport.Clone
+	// copies the h2 ALPN the source added while giving the clone a dialer
+	// that leaves HTTP/2 disabled.
+	base := &http.Transport{Proxy: http.ProxyURL(mustURL(t, proxy))}
+	c := WrapClient(&http.Client{Transport: base})
+	defer c.CloseIdleConnections()
+	resp, err := c.Get("https://" + host + "/probe")
+	if err != nil {
+		t.Fatalf("guarded HTTPS request through proxy failed: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusNoContent)
+	}
+	if resp.ProtoMajor != 2 {
+		t.Fatalf("proto = %s, want HTTP/2", resp.Proto)
 	}
 }
 

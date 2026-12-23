@@ -1,4 +1,4 @@
-// One function per backend operation (method + path), 40 in all, named
+// One function per backend operation (method + path), 44 in all, named
 // <method><Path>. Bodies and queries are what the old components sent, so
 // the recorded requests match byte for byte; types narrow them where the
 // backend's Go types are known (types.ts) and stay open elsewhere.
@@ -14,6 +14,10 @@ import type {
   Param,
   DnsRule,
   DnsRulesResponse,
+  GeoAssetsResponse,
+  GeoDomainsResponse,
+  GeoTagResponse,
+  GeoTagsResponse,
   Ports,
   RoutingSource,
   RuleSourceResult,
@@ -62,7 +66,12 @@ export const deleteTouch = (touches: Which[]) =>
 // The editor sends `which: null` for a new node, as the old page did; the
 // key stays in the body. Saving one node has no time limit, a batch has.
 export const postImport = (
-  body: { url: string; kind?: string; which?: Which | null },
+  body: {
+    url: string;
+    kind?: string;
+    which?: Which | null;
+    bypassProxy?: boolean;
+  },
   timeout: number = timeouts.import,
 ) =>
   call<TouchResponse>({ url: "import", method: "post", data: body, timeout });
@@ -72,20 +81,18 @@ export const getSharingAddress = (touch: Which) =>
     method: "get",
     params: { touch },
   });
-export const putSubscription = (which: Which) =>
-  call<TouchResponse>({ url: "subscription", method: "put", data: which });
+export const putSubscription = (which: Which, bypassProxy = false) =>
+  call<TouchResponse>({
+    url: "subscription",
+    method: "put",
+    data: bypassProxy ? { ...which, bypassProxy: true } : which,
+  });
 export const patchSubscription = (body: Record<string, unknown>) =>
   call<TouchResponse>({ url: "subscription", method: "patch", data: body });
-export const getPingLatency = (whiches: Which[]) =>
+export const getNodeLatency = (whiches: Which[], signal?: AbortSignal) =>
   call<{ whiches: Which[] }>({
-    url: "pingLatency",
-    method: "get",
-    params: { whiches },
-    timeout: timeouts.none,
-  });
-export const getHttpLatency = (whiches: Which[]) =>
-  call<{ whiches: Which[] }>({
-    url: "httpLatency",
+    url: "nodeLatency",
+    signal,
     method: "get",
     params: { whiches },
     timeout: timeouts.none,
@@ -215,6 +222,30 @@ export const putGfwList = (body: { downloadLink: string }) =>
   });
 export const deleteGfwList = () =>
   call<unknown>({ url: "blocklist", method: "delete" });
+
+// ---- geo categories ---------------------------------------------------------------
+export const getGeoAssets = () =>
+  call<GeoAssetsResponse>({ url: "geo/assets", method: "get" });
+export const getGeoTags = (params: {
+  file: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}) => call<GeoTagsResponse>({ url: "geo/tags", method: "get", params });
+export const getGeoTag = (params: {
+  file: string;
+  name: string;
+  attr?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}) => call<GeoTagResponse>({ url: "geo/tag", method: "get", params });
+export const getGeoDomains = (params: {
+  file: string;
+  q: string;
+  limit?: number;
+  offset?: number;
+}) => call<GeoDomainsResponse>({ url: "geo/domains", method: "get", params });
 
 // ---- logs ------------------------------------------------------------------------
 /** GET /logger answers plain text from the byte offset `skip`, not the envelope. */

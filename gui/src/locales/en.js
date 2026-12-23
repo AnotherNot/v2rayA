@@ -1,4 +1,15 @@
 export default {
+  nodeProbe: {
+    mode: "Node check mode",
+    server: "To server",
+    proxy: "Through proxy",
+    url: "Test URL",
+    title: "Node checks",
+    hint: "Applies to the dashboard and node list. To server checks the connection to the server; Through proxy requests a website through each node.",
+    urlHint:
+      "Leave empty to use https://gstatic.com/generate_204. A failed request can also mean the target website is unavailable.",
+    invalidUrl: "Enter an HTTP(S) URL without credentials.",
+  },
   onboarding: {
     title: "Quick tutorial",
     importTitle: "Import nodes",
@@ -36,10 +47,17 @@ export default {
     sources: { all: "All", local: "Local" },
     membersOnly: "Members only",
     source: "Source",
+    sort: "Sort",
+    sorts: {
+      none: "Default",
+      asc: "Lowest latency first",
+      desc: "Highest latency first",
+    },
     inUse: "In use",
     addToGroup: "Add to proxy group",
     removeFromGroup: "Remove from proxy group",
     selectAll: "Select all",
+    selectFailed: "Select failed",
     autoUpdate: "Auto-update",
     noSubscriptions: "No subscriptions yet",
     noSubscriptionsHint:
@@ -61,8 +79,10 @@ export default {
     balanced: "Auto (1 member) | Auto ({n} members)",
     switchNode: "Switch",
     proxyGroup: "Proxy group",
+    proxyGroupHelp:
+      "The group {proxy} is {defaultRule} in RoutingA. Group names are case-sensitive and shown exactly as stored. The menu switches which group is displayed and edited; traffic routing is decided by the splitting mode and RoutingA.",
     editGroup: "Add or remove nodes",
-    autoFastest: "Auto (lowest latency)",
+    autoFastest: "Auto (group strategy)",
     emptyGroup: "This group has no nodes",
     updateAll: "Update all",
     updatedAt: "Updated {time}",
@@ -127,6 +147,37 @@ export default {
     saveFailed: "Failed to save server: {message}",
   },
   subscription: {
+    updateMode: "Automatic subscription update",
+    updateModes: {
+      disabled: "Disabled",
+      onStart: "On service start",
+      interval: "At an interval",
+      intervalFailsafe: "At an interval with fail-safe recovery",
+    },
+    updateModeHelp: {
+      disabled: "The subscription changes only when you update it manually.",
+      onStart:
+        "Updates once whenever v2rayA starts and once immediately when you change the address or update policy.",
+      interval: "Updates on startup and then at the configured interval.",
+      intervalFailsafe:
+        "Updates on startup and at the regular interval. If every server becomes unavailable, retries at the failure interval until one works.",
+    },
+    allowDirectRecovery: "Ignore subscription download routing during recovery",
+    recoveryRouteHelp:
+      "Allows a direct download if recovery through the configured proxy fails. Manual and regular updates keep their selected route. Direct attempts are logged; your network can see the subscription service address.",
+    updateIntervalMinutes: "Regular interval (minutes)",
+    regularHelp: "Required. Enter a whole number of minutes, at least 1.",
+    failureIntervalMinutes: "Failure retry (minutes)",
+    failureHelp:
+      "Required, at least 1 minute. Refreshes while all servers are unavailable; stops retrying when one works.",
+    intervalInvalid: "Enter a whole number from {minimum} to 525600.",
+    coreStoppedDirect: "The core is stopped. Update without the proxy?",
+    coreStoppedDirectAll:
+      "The core is stopped. Update all subscriptions without the proxy?",
+
+    nodeDns: "Node DNS",
+    nodeDnsHint:
+      "auto keeps the existing order; otherwise enter a pure-IP UDP, TCP, TLS or HTTPS DNS. Applies only with DNS hijack on. DoH needs a URL with a path, such as https://1.1.1.1/dns-query. Latency tests and subscription downloads are unchanged.",
     settingsTitle: "Subscription updates",
     remarks: "Remarks",
     numberServers: "Number of Servers",
@@ -167,7 +218,6 @@ export default {
     exportSaved: "Exported {file}",
     moreActions: "More actions",
     helpManual: "Help & Manual",
-    switchSite: "Switch to alternate site",
     addOutbound: "Add a proxy group",
     add: "Add",
     close: "Close",
@@ -214,7 +264,7 @@ export default {
     autoUpdateGfwlist: "Automatically Update Blocklist Data",
     preferModeWhenUpdate: "Mode when Update Subscriptions and Blocklist Data",
     tproxyExcludedInterfaces: "Excluded Interface Prefixes",
-    tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*, br-*",
+    tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*",
     tunAutoRoute: "Auto Route",
     ipForwardOn: "IP Forward",
     portSharingOn: "Port Sharing",
@@ -269,7 +319,7 @@ export default {
       transparentType:
         "★tproxy: supports UDP, but not docker. ★redirect: friendly for docker, but does not support UDP; when DNS interception is on, it also uses local port 53 for DNS anti-pollution. ★tun: the core opens a TUN device and takes the default route; works on Linux, Windows and macOS, supports UDP, excludes v2rayA and the core by itself and lets you exclude other processes by name. On Windows and macOS, applications that query a LAN resolver directly still bypass it.",
       tproxyExcludedInterfaces:
-        "Set the network interface prefixes that should not pass through the transparent proxy. Wildcard * is supported (automatically converted to + in iptables mode). For example: docker*, veth*, wg*, ppp*, br-*. Use commas to separate multiple prefixes.",
+        "Set the network interface prefixes that should not pass through the transparent proxy. Wildcard * is supported (automatically converted to + in iptables mode). For example: docker*, veth*, wg*, ppp*. Use commas to separate multiple prefixes. On OpenWrt, LAN bridges are included by default; adding br-* here excludes them.",
       tunAutoRoute:
         "When enabled, v2rayA installs the routes itself and changes the system DNS settings when DNS interception is on. When disabled, you must provide setup/teardown scripts that configure routing yourself.",
       tunExcludeProcesses:
@@ -429,6 +479,7 @@ export default {
     realitySpiderX: "Spider X (spx)",
     realityMldsa65Verify: "ML-DSA-65 Verify Key (pqv)",
     vlessEncryption: "Encryption (encryption)",
+    echConfigList: "ECH Config List (echConfigList)",
     method: "Method",
     plugin: "Plugin",
     pluginImpl: "Implementation",
@@ -494,8 +545,8 @@ export default {
       noBackendFound:
         "Cannot find v2rayA at {url}. Make sure v2rayA is running at this address.",
       cannotCommunicate: [
-        "Cannot communicate. If your service is running and ports open correctly, the reason may be that current browser does not allow https sites to access http resources, you can try using Chrome or switching to alternate http site.",
-        "Cannot communicate. Firefox does not allow https sites to access http resources, you can try switching to alternate http sites.",
+        "Cannot communicate. If your service is running and its port is open, the browser may be blocking this https page from reaching an http address. Try Chrome, or open the GUI over http at the service's own address.",
+        "Cannot communicate. Firefox blocks https pages from reaching http addresses. Open the GUI over http at the service's own address, such as http://localhost:2017.",
       ],
     },
   },
@@ -539,6 +590,7 @@ export default {
       kzIps: "Kazakhstan IPs direct",
       irPreset: "Iranian sites direct",
       trIps: "Türkiye IPs direct",
+      iran: "Iranian sites direct, everything else through the proxy",
       ads: "Block advertising domains",
       streaming:
         "Streaming through the proxy (Netflix, Disney, HBO, Prime Video, YouTube, Spotify, TikTok)",
@@ -603,6 +655,70 @@ export default {
       moveDown: "Move down",
       actions: "Entry actions",
       raw: "Unrecognized syntax; preserved in the text editor.",
+      noConnectedServers: "No connected servers",
+      connectedServers: "Connected servers: {n}",
+      customOutbound: "Custom outbound",
+      invalidGroupName: "Invalid name",
+      invalidRuleOutbounds: "Rules reference outbounds that cannot be used:",
+      groupEmpty: 'Group "{outbound}" has no connected servers.',
+      groupInvalid:
+        'Group "{outbound}" has an invalid name. Use Latin letters, digits and underscores, starting with a letter, up to 10 characters.',
+      groupMissing: 'Outbound "{outbound}" does not exist.',
+      chooseCategory: "Choose geo category",
+    },
+    geoPicker: {
+      open: "Geo categories",
+      title: "Choose a geo category",
+      kind: "Category type",
+      site: "Sites",
+      ip: "IP addresses",
+      file: "Geo file",
+      unavailable: "Unavailable",
+      loading: "Loading geo assets",
+      retry: "Retry",
+      assetInfo: "{size}, updated {time}",
+      coreSkew:
+        "A changed file may need the core restarted before rules use it.",
+      assetMissing: "Geo file {file} is missing.",
+      assetUnreadable: "Geo file {file} could not be read.",
+      assetMissingHint:
+        "Install or update the geo assets, then reopen this dialog.",
+      assetUnreadableHint:
+        "The file is corrupt or too large; reinstall the geo assets.",
+      search: "Search",
+      searchTags: "Tag name, for example GOOGLE or CATEGORY",
+      searchDomains: "Domain substring (at least 2 characters)",
+      mode: "Search mode",
+      modeTags: "Categories",
+      modeDomains: "Domains",
+      categories: "Categories",
+      domains: "Domains",
+      entries: "Entries",
+      count: "{n} entries",
+      filteredCount: "{filtered} of {total}",
+      loaded: "{shown} of {total}",
+      attrCount: "{attr}: {n}",
+      attrs: "Attributes",
+      attrsHint: "All selected attributes are required (AND).",
+      allAttrs: "All entries",
+      empty: "No categories",
+      noResults: "No matches",
+      selectTagHint: "Select a category to preview its entries.",
+      loadMore: "Load more",
+      prev: "Previous",
+      next: "Next",
+      domainMinQuery: "Type at least 2 characters to search domains.",
+      insert: "Insert",
+      copy: "Copy",
+      copied: "Copied",
+      cancel: "Cancel",
+      types: {
+        plain: "Substring",
+        regex: "Regex",
+        domain: "Domain",
+        full: "Full domain",
+        cidr: "CIDR",
+      },
     },
     loading: "Loading rules",
     resetDefault: "Restore defaults",
@@ -627,12 +743,12 @@ export default {
       domain: {
         title: "Domains",
         description:
-          "Match an exact domain with full, a domain and its subdomains with domain, or text with contains and regexp. Use geosite for a domain list; one call can contain several entries.",
+          "full matches one exact host; domain matches a domain and its subdomains; several entries in one call are OR. contains and bare values match a literal substring; regexp is an unanchored RE2 pattern, so anchor it as (^{'|'}\\.)example\\.com$ to match a domain and its subdomains. Separate lines are checked in order and the first match wins; geosite selects a category. The category picker inserts geosite and geoip entries; an {'@'}attribute after a category (for example geosite:apple{'@'}cn) requires every listed attribute.",
       },
       ip: {
         title: "IP addresses",
         description:
-          "Match an IP address, a CIDR range or a geoip list. Put IPv6 addresses in quotes.",
+          "Match an IP address, a CIDR range or a geoip list. Put IPv6 addresses in quotes. The category picker can insert geoip lists.",
       },
       ports: {
         title: "Ports and protocols",
@@ -642,7 +758,7 @@ export default {
       outbound: {
         title: "Outbounds",
         description:
-          "Built-in outbounds are proxy, direct and block; default selects the fallback. Define a named SOCKS or HTTP outbound with optional user and pass.",
+          "Built-in outbounds are proxy, direct and block; default sets the fallback and is always applied last, even if written first (without default, unmatched traffic uses the first proxy group). Define a named SOCKS or HTTP outbound with optional user and pass.",
       },
     },
     inboundDeprecated:
@@ -651,6 +767,7 @@ export default {
       "This RoutingA configuration contains deprecated inbound definitions. The generated config will not include those inbound ports. Continue saving?",
     savedWithWarning: "RoutingA saved with a warning: {warning}",
     saveFailed: "Failed to save RoutingA: {message}",
+    saveBlocked: "Cannot save RoutingA: {message}",
   },
   outbound: {
     addMessage: "Please input the proxy group name you want to add:",
@@ -658,15 +775,25 @@ export default {
       'Delete proxy group "{outboundName}"? Its nodes will be disconnected. This cannot be undone.',
     added: "Proxy group added",
     addFailed: "Failed to add proxy group: {message}",
+    nameRequired: "Enter a proxy group name.",
+    nameInvalid:
+      "Use Latin letters, digits and underscores, starting with a letter, up to 10 characters.",
+    nameReserved: "The names proxy, direct and block are reserved.",
+    nameDuplicate: "A proxy group with this name already exists.",
     deleted: "Proxy group deleted",
     deleteFailed: "Failed to delete proxy group {group}: {message}",
+    deleteUsedInRoutingA:
+      'Proxy group "{group}" is used in RoutingA and cannot be deleted: {rules}',
     settingSaved: "Proxy group settings saved",
     settingSaveFailed: "Failed to save proxy group settings: {message}",
     probeUrl: "Probe URL",
     probeInterval: "Probe Interval",
-    probeUnused:
-      "Random spreads connections without probing; these fields are ignored.",
     type: "Type",
+    strategies: {
+      leastLoad: "Least load",
+      roundRobin: "Round robin",
+      random: "Random",
+    },
   },
   proxyGroup: {
     searchNodes: "Search nodes...",
@@ -813,6 +940,10 @@ export default {
     LINK_MALFORMED: "Malformed {protocol} link: {detail}",
     SUBSCRIPTION_FETCH_FAILED:
       "Could not fetch the subscription from {host}: {detail}",
+    NODE_DNS_INVALID:
+      "Use a pure-IP UDP, TCP, TLS or HTTPS DNS endpoint that does not point to this service’s DNS listener.",
+    NODE_DNS_CONFLICT:
+      "Node domain {domain} uses different DNS endpoints in connected subscriptions. Choose the same endpoint for the shared domain.",
     SUBSCRIPTION_EMPTY: "The subscription contains no servers.",
     SUBSCRIPTION_NOT_FOUND:
       "Subscription #{id} does not exist. Reload the page.",
@@ -853,5 +984,15 @@ export default {
     TUN_SCRIPT_INVALID: "Invalid TUN route script or shell: {message}",
     TUN_SCRIPT_ACK_REQUIRED: "Confirm that the TUN route scripts run as root.",
     CUSTOM_INBOUND_INVALID: "Invalid custom inbound {field}: {value}",
+    INVALID_GEO_FILE: "Invalid geo file: {file}.",
+    UNKNOWN_GEO_TAGS:
+      "Unknown geo tags: {tags}. Install the geo files that hold them or fix the rule.",
+    GEO_ASSET_MISSING: "Geo file {file} is missing.",
+    GEO_ASSET_UNREADABLE: "Geo file {file} could not be read.",
+    GEO_TAG_NOT_FOUND: "Geo tag {tag} was not found in {file}.",
+    GEO_ATTR_NOT_FOUND:
+      "Geo attribute {attr} was not found on tag {tag} in {file}.",
+    GEO_QUERY_TOO_LONG:
+      "The search query is too long; use at most {max} characters.",
   },
 };

@@ -1,4 +1,15 @@
 export default {
+  nodeProbe: {
+    mode: "Modo de verificação dos nós",
+    server: "Até o servidor",
+    proxy: "Pelo proxy",
+    url: "URL de teste",
+    title: "Verificação dos nós",
+    hint: "Vale para o painel e a lista de nós. Até o servidor verifica a conexão; Pelo proxy solicita um site por cada nó.",
+    urlHint:
+      "Deixe vazio para usar https://gstatic.com/generate_204. A falha também pode indicar que o site de destino está indisponível.",
+    invalidUrl: "Insira uma URL HTTP(S) sem credenciais.",
+  },
   onboarding: {
     title: "Tutorial rápido",
     importTitle: "Importar nós",
@@ -36,10 +47,17 @@ export default {
     sources: { all: "Todos", local: "Locais" },
     membersOnly: "Somente membros",
     source: "Origem",
+    sort: "Ordenar",
+    sorts: {
+      none: "Padrão",
+      asc: "Menor latência primeiro",
+      desc: "Maior latência primeiro",
+    },
     inUse: "Em uso",
     addToGroup: "Adicionar ao grupo de proxy",
     removeFromGroup: "Remover do grupo de proxy",
     selectAll: "Selecionar todos",
+    selectFailed: "Selecionar os que falharam",
     autoUpdate: "Atualização automática",
     noSubscriptions: "Nenhuma assinatura ainda",
     noSubscriptionsHint:
@@ -61,8 +79,10 @@ export default {
     balanced: "Automático (1 membro) | Automático ({n} membros)",
     switchNode: "Trocar",
     proxyGroup: "Grupo de proxy",
+    proxyGroupHelp:
+      "O grupo {proxy} corresponde a {defaultRule} no RoutingA. Os nomes dos grupos diferenciam maiúsculas de minúsculas e aparecem exatamente como foram salvos. O menu só alterna qual grupo é exibido e editado; a rota do tráfego é definida pelo modo de divisão e pelo RoutingA.",
     editGroup: "Adicionar ou remover nós",
-    autoFastest: "Automático (menor latência)",
+    autoFastest: "Automático (estratégia do grupo)",
     emptyGroup: "Este grupo não tem nós",
     updateAll: "Atualizar todas",
     updatedAt: "Atualizado {time}",
@@ -127,12 +147,45 @@ export default {
     saveFailed: "Falha ao salvar o servidor: {message}",
   },
   subscription: {
+    updateMode: "Atualização automática da assinatura",
+    updateModes: {
+      disabled: "Desativada",
+      onStart: "Ao iniciar o serviço",
+      interval: "Em um intervalo",
+      intervalFailsafe: "Em um intervalo com recuperação de falha",
+    },
+    updateModeHelp: {
+      disabled: "A assinatura muda apenas quando você a atualiza manualmente.",
+      onStart:
+        "Atualiza uma vez a cada início do v2rayA e imediatamente ao alterar o endereço ou a política de atualização.",
+      interval: "Atualiza ao iniciar e depois no intervalo configurado.",
+      intervalFailsafe:
+        "Atualiza ao iniciar e no intervalo regular. Se todos os servidores da assinatura ficarem indisponíveis, repete no intervalo de falha até que um funcione.",
+    },
+    allowDirectRecovery:
+      "Ignorar a rota de download da assinatura durante a recuperação",
+    recoveryRouteHelp:
+      "Permite download direto se a recuperação pelo proxy configurado falhar. Atualizações manuais e regulares mantêm a rota escolhida. Tentativas diretas são registradas; a rede pode ver o endereço do serviço de assinatura.",
+    updateIntervalMinutes: "Intervalo regular (minutos)",
+    regularHelp:
+      "Obrigatório. Digite um número inteiro de minutos, no mínimo 1.",
+    failureIntervalMinutes: "Repetir na falha (minutos)",
+    failureHelp:
+      "Obrigatório, mínimo de 1 minuto. Atualiza enquanto todos os servidores estão indisponíveis; para quando um funcionar.",
+    intervalInvalid: "Insira um inteiro de {minimum} a 525600.",
+    coreStoppedDirect: "O núcleo está parado. Atualizar sem o proxy?",
+    coreStoppedDirectAll:
+      "O núcleo está parado. Atualizar todas as assinaturas sem o proxy?",
+
+    nodeDns: "DNS dos nós",
+    nodeDnsHint:
+      "auto mantém a ordem atual; ou informe um DNS UDP, TCP, TLS ou HTTPS com IP puro. Só se aplica com o sequestro de DNS ativado. DoH precisa de uma URL com caminho, como https://1.1.1.1/dns-query. Testes de latência e downloads de assinaturas não mudam.",
     settingsTitle: "Atualização de assinaturas",
     remarks: "Observações",
     numberServers: "Número de servidores",
     subscription: "Assinatura",
     autoSelect:
-      "Conectar automaticamente aos novos servidores da assinatura após uma atualização automática",
+      "Conectar automaticamente a novos servidores da assinatura após uma atualização automática",
     autoSelectLabel: "Seleção automática",
     updated: "Assinatura atualizada",
     saved: "Assinatura salva",
@@ -167,7 +220,6 @@ export default {
     exportSaved: "{file} exportado",
     moreActions: "Mais ações",
     helpManual: "Ajuda e manual",
-    switchSite: "Mudar para o site alternativo",
     addOutbound: "Adicionar um grupo de proxy",
     add: "Adicionar",
     close: "Fechar",
@@ -215,7 +267,7 @@ export default {
     autoUpdateGfwlist: "Atualizar dados de blocklist automaticamente",
     preferModeWhenUpdate: "Modo ao atualizar assinaturas e dados de blocklist",
     tproxyExcludedInterfaces: "Prefixos de interfaces excluídos",
-    tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*, br-*",
+    tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*",
     tunAutoRoute: "Rota automática",
     ipForwardOn: "Encaminhamento de IP",
     portSharingOn: "Compartilhamento de portas",
@@ -274,7 +326,7 @@ export default {
       transparentType:
         "★tproxy: suporta UDP, mas não Docker. ★redirect: compatível com Docker, mas não suporta UDP; quando a interceptação de DNS está ativada, também precisa ocupar a porta local 53 para evitar a poluição do DNS. ★tun: o núcleo abre um dispositivo TUN e assume a rota padrão; funciona em Linux, Windows e macOS, suporta UDP, exclui o v2rayA e o núcleo automaticamente e permite excluir outros processos pelo nome. No Windows e no macOS, aplicativos que consultam diretamente um resolvedor da rede local ainda o ignoram.",
       tproxyExcludedInterfaces:
-        "Defina os prefixos das interfaces de rede que não devem passar pelo proxy transparente. O curinga * é aceito (convertido automaticamente em + no modo iptables). Por exemplo: docker*, veth*, wg*, ppp*, br-*. Separe vários prefixos com vírgulas.",
+        "Defina os prefixos das interfaces de rede que não devem passar pelo proxy transparente. O curinga * é aceito (convertido automaticamente em + no modo iptables). Por exemplo: docker*, veth*, wg*, ppp*. Separe vários prefixos com vírgulas. No OpenWrt, as pontes LAN passam pelo proxy por padrão; adicionar br-* aqui as exclui.",
       tunAutoRoute:
         "Quando ativado, o v2rayA instala as rotas por conta própria e altera as configurações de DNS do sistema quando a interceptação de DNS está ativada. Quando desativado, você deverá fornecer scripts de configuração e remoção que configurem o roteamento.",
       tunExcludeProcesses:
@@ -434,6 +486,7 @@ export default {
     realitySpiderX: "Spider X (spx)",
     realityMldsa65Verify: "Chave de verificação ML-DSA-65 (pqv)",
     vlessEncryption: "Criptografia (encryption)",
+    echConfigList: "Lista de configuração ECH (echConfigList)",
     method: "Método",
     plugin: "Plugin",
     pluginImpl: "Implementação",
@@ -501,8 +554,8 @@ export default {
       noBackendFound:
         "Não foi possível encontrar o v2rayA em {url}. Verifique se o v2rayA está em execução nesse endereço.",
       cannotCommunicate: [
-        "Não foi possível comunicar. Se o serviço estiver em execução e as portas estiverem abertas corretamente, o navegador atual pode não permitir que sites HTTPS acessem recursos HTTP. Tente usar o Chrome ou mudar para o site HTTP alternativo.",
-        "Não foi possível comunicar. O Firefox não permite que sites HTTPS acessem recursos HTTP. Tente mudar para o site HTTP alternativo.",
+        "Não foi possível comunicar. Se o serviço estiver em execução e a porta estiver aberta, o navegador pode estar bloqueando o acesso desta página HTTPS a um endereço HTTP. Tente o Chrome ou abra a interface por HTTP no próprio endereço do serviço.",
+        "Não foi possível comunicar. O Firefox não permite que páginas HTTPS acessem endereços HTTP. Abra a interface por HTTP no próprio endereço do serviço, como http://localhost:2017.",
       ],
     },
   },
@@ -543,6 +596,7 @@ export default {
       kzIps: "IPs do Cazaquistão diretos",
       irPreset: "Sites iranianos diretos",
       trIps: "IPs da Turquia diretos",
+      iran: "Sites iranianos direto, o restante pelo proxy",
       ads: "Bloquear domínios de publicidade",
       streaming:
         "Streaming pelo proxy (Netflix, Disney, HBO, Prime Video, YouTube, Spotify, TikTok)",
@@ -610,6 +664,71 @@ export default {
       moveDown: "Mover para baixo",
       actions: "Ações da entrada",
       raw: "Sintaxe não reconhecida; preservada no editor de texto.",
+      noConnectedServers: "Nenhum servidor conectado",
+      connectedServers: "Servidores conectados: {n}",
+      customOutbound: "Saída personalizada",
+      invalidGroupName: "Nome inválido",
+      invalidRuleOutbounds:
+        "As regras referenciam saídas que não podem ser usadas:",
+      groupEmpty: 'O grupo "{outbound}" não tem servidores conectados.',
+      groupInvalid:
+        'O grupo "{outbound}" tem um nome inválido. Use letras latinas, dígitos e sublinhado, começando por uma letra, com até 10 caracteres.',
+      groupMissing: 'A saída "{outbound}" não existe.',
+      chooseCategory: "Escolher categoria geográfica",
+    },
+    geoPicker: {
+      open: "Categorias geográficas",
+      title: "Escolher uma categoria geográfica",
+      kind: "Tipo de categoria",
+      site: "Sites",
+      ip: "Endereços IP",
+      file: "Arquivo geográfico",
+      unavailable: "Indisponível",
+      loading: "Carregando dados geográficos",
+      retry: "Tentar novamente",
+      assetInfo: "{size}, atualizado em {time}",
+      coreSkew:
+        "Um arquivo alterado pode exigir a reinicialização do núcleo para que as regras o usem.",
+      assetMissing: "O arquivo geográfico {file} está ausente.",
+      assetUnreadable: "Não foi possível ler o arquivo geográfico {file}.",
+      assetMissingHint:
+        "Instale ou atualize os dados geográficos e reabra esta caixa de diálogo.",
+      assetUnreadableHint:
+        "O arquivo está corrompido ou é grande demais; reinstale os dados geográficos.",
+      search: "Pesquisar",
+      searchTags: "Nome da tag, por exemplo GOOGLE ou CATEGORY",
+      searchDomains: "Trecho do domínio (pelo menos 2 caracteres)",
+      mode: "Modo de pesquisa",
+      modeTags: "Categorias",
+      modeDomains: "Domínios",
+      categories: "Categorias",
+      domains: "Domínios",
+      entries: "Entradas",
+      count: "{n} entradas",
+      filteredCount: "{filtered} de {total}",
+      loaded: "{shown} de {total}",
+      attrCount: "{attr}: {n}",
+      attrs: "Atributos",
+      attrsHint: "Todos os atributos selecionados são obrigatórios (AND).",
+      allAttrs: "Todas as entradas",
+      empty: "Nenhuma categoria",
+      noResults: "Nenhuma correspondência",
+      selectTagHint: "Selecione uma categoria para visualizar suas entradas.",
+      loadMore: "Carregar mais",
+      prev: "Anterior",
+      next: "Próximo",
+      domainMinQuery: "Digite pelo menos 2 caracteres para pesquisar domínios.",
+      insert: "Inserir",
+      copy: "Copiar",
+      copied: "Copiado",
+      cancel: "Cancelar",
+      types: {
+        plain: "Subtrecho",
+        regex: "Regex",
+        domain: "Domínio",
+        full: "Domínio completo",
+        cidr: "CIDR",
+      },
     },
     loading: "Carregando regras",
     resetDefault: "Restaurar padrão",
@@ -634,12 +753,12 @@ export default {
       domain: {
         title: "Domínios",
         description:
-          "full corresponde ao domínio exato, domain inclui subdomínios, e contains e regexp correspondem a texto e expressões regulares. Use geosite para uma lista de domínios; cada chamada aceita várias entradas.",
+          "full corresponde a um único host exato; domain corresponde a um domínio e seus subdomínios; várias entradas na mesma chamada são OU. contains e valores sem prefixo correspondem a um trecho literal; regexp é um padrão RE2 sem âncora, então ancore como (^{'|'}\\.)example\\.com$ para corresponder ao domínio e aos subdomínios. Linhas separadas são avaliadas em ordem e a primeira correspondência prevalece; geosite seleciona uma categoria. O seletor de categorias insere entradas geosite e geoip; um atributo {'@'} após a categoria (por exemplo, geosite:apple{'@'}cn) exige todos os atributos listados.",
       },
       ip: {
         title: "Endereços IP",
         description:
-          "Corresponda a um endereço IP, intervalo CIDR ou lista geoip. Coloque endereços IPv6 entre aspas.",
+          "Corresponda a um endereço IP, intervalo CIDR ou lista geoip. Coloque endereços IPv6 entre aspas. O seletor de categorias pode inserir listas geoip.",
       },
       ports: {
         title: "Portas e protocolos",
@@ -649,7 +768,7 @@ export default {
       outbound: {
         title: "Saídas",
         description:
-          "As saídas integradas são proxy, direct e block; default define a saída quando nenhuma regra corresponde. Defina uma saída SOCKS ou HTTP nomeada com user e pass opcionais.",
+          "As saídas integradas são proxy, direct e block; default define a saída quando nenhuma regra corresponde e é sempre aplicada por último, mesmo escrita no início (sem default, o tráfego sem correspondência usa o primeiro grupo proxy). Defina uma saída SOCKS ou HTTP nomeada com user e pass opcionais.",
       },
     },
     inboundDeprecated:
@@ -658,6 +777,7 @@ export default {
       "Esta configuração do RoutingA contém definições de entrada obsoletas. A configuração gerada não incluirá essas portas de entrada. Continuar salvando?",
     savedWithWarning: "RoutingA salvo com um aviso: {warning}",
     saveFailed: "Falha ao salvar o RoutingA: {message}",
+    saveBlocked: "Falha ao salvar o RoutingA: {message}",
   },
   outbound: {
     addMessage: "Insira o nome do grupo de proxy que deseja adicionar:",
@@ -665,16 +785,26 @@ export default {
       'Excluir o grupo de proxy "{outboundName}"? Os nós serão desconectados. Esta ação não pode ser desfeita.',
     added: "Grupo de proxy adicionado",
     addFailed: "Falha ao adicionar o grupo de proxy: {message}",
+    nameRequired: "Digite um nome para o grupo de proxy.",
+    nameInvalid:
+      "Use letras latinas, dígitos e sublinhado, começando por uma letra, com até 10 caracteres.",
+    nameReserved: "Os nomes proxy, direct e block são reservados.",
+    nameDuplicate: "Já existe um grupo de proxy com este nome.",
     deleted: "Grupo de proxy excluído",
     deleteFailed: "Falha ao excluir o grupo de proxy {group}: {message}",
+    deleteUsedInRoutingA:
+      'O grupo de proxy "{group}" é usado no RoutingA e não pode ser excluído: {rules}',
     settingSaved: "Configurações do grupo de proxy salvas",
     settingSaveFailed:
       "Falha ao salvar as configurações do grupo de proxy: {message}",
     probeUrl: "URL de sondagem",
     probeInterval: "Intervalo de sondagem",
-    probeUnused:
-      "O modo aleatório distribui por conexão sem sondar; estes campos são ignorados.",
     type: "Tipo",
+    strategies: {
+      leastLoad: "Menor carga",
+      roundRobin: "Rodízio",
+      random: "Aleatório",
+    },
   },
   proxyGroup: {
     searchNodes: "Pesquisar nós...",
@@ -825,6 +955,10 @@ export default {
     LINK_MALFORMED: "Link {protocol} malformado: {detail}",
     SUBSCRIPTION_FETCH_FAILED:
       "Não foi possível obter a assinatura de {host}: {detail}",
+    NODE_DNS_INVALID:
+      "Use um endereço DNS com IP via UDP, TCP, TLS ou HTTPS que não aponte para o listener DNS deste serviço.",
+    NODE_DNS_CONFLICT:
+      "O domínio do nó {domain} usa DNS diferentes nas assinaturas conectadas. Escolha o mesmo endereço para o domínio compartilhado.",
     SUBSCRIPTION_EMPTY: "A assinatura não contém servidores.",
     SUBSCRIPTION_NOT_FOUND:
       "A assinatura #{id} não existe. Recarregue a página.",
@@ -866,5 +1000,15 @@ export default {
     TUN_SCRIPT_ACK_REQUIRED:
       "Confirme que os scripts de rota do TUN são executados como root.",
     CUSTOM_INBOUND_INVALID: "Entrada personalizada inválida {field}: {value}",
+    INVALID_GEO_FILE: "Arquivo geográfico inválido: {file}.",
+    UNKNOWN_GEO_TAGS:
+      "Tags geográficas desconhecidas: {tags}. Instale os arquivos que as contêm ou corrija a regra.",
+    GEO_ASSET_MISSING: "O arquivo geográfico {file} está ausente.",
+    GEO_ASSET_UNREADABLE: "Não foi possível ler o arquivo geográfico {file}.",
+    GEO_TAG_NOT_FOUND: "A tag geográfica {tag} não foi encontrada em {file}.",
+    GEO_ATTR_NOT_FOUND:
+      "O atributo geográfico {attr} não foi encontrado na tag {tag} em {file}.",
+    GEO_QUERY_TOO_LONG:
+      "A consulta de pesquisa é longa demais; use no máximo {max} caracteres.",
   },
 };

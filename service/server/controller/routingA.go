@@ -1,14 +1,14 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/v2rayA/RoutingA"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset/dat"
 	"github.com/v2rayA/v2rayA/server/service"
 )
@@ -32,24 +32,30 @@ func PutRoutingA(ctx *gin.Context) {
 		common.ResponseError(ctx, badRequest("routingA", "request body must be {\"routingA\": string}"))
 		return
 	}
-	// remove hardcode replacement and try parsing
-	lines := strings.Split(data.RoutingA, "\n")
-	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
-	for i := range lines {
-		hardcodes := hardcodeReplacement.FindAllString(lines[i], -1)
-		for _, hardcode := range hardcodes {
-			lines[i] = strings.Replace(lines[i], hardcode, "", 1)
-		}
-	}
-	_, err = RoutingA.Parse(strings.Join(lines, "\n"))
-	if err != nil {
-		common.ResponseError(ctx, logError(fmt.Errorf("invalid RoutingA rules: %w", err)))
+	// Expand $$NAME$$ the same way the config generator does before checking
+	// syntax, geo tags and outbound references.
+	expandedRoutingA := v2ray.ExpandRoutingAEnv(data.RoutingA)
+	lines := strings.Split(expandedRoutingA, "\n")
+	if err = v2ray.ValidateRoutingAMatchers(expandedRoutingA); err != nil {
+		common.ResponseError(ctx, logError(err))
 		return
 	}
 	// Name the geo tags the files on this machine do not hold before the
 	// core gets its turn: a restart with an unknown tag fails and rolls the
 	// setting back, and the core's log line is all the user would get.
-	if missing := dat.Missing(dat.RoutingATags(strings.Join(lines, "\n"))); len(missing) > 0 {
+	missing, err := dat.Missing(dat.RoutingATags(strings.Join(lines, "\n")))
+	if err != nil {
+		var invalidFile *dat.InvalidGeoFileError
+		if errors.As(err, &invalidFile) {
+			common.ResponseError(ctx, common.Coded("INVALID_GEO_FILE", logError(err), map[string]interface{}{
+				"file": invalidFile.File,
+			}))
+			return
+		}
+		common.ResponseError(ctx, logError(err))
+		return
+	}
+	if len(missing) > 0 {
 		names := make([]string, len(missing))
 		for i, r := range missing {
 			names[i] = r.String()
@@ -57,6 +63,13 @@ func PutRoutingA(ctx *gin.Context) {
 		common.ResponseError(ctx, common.Coded("UNKNOWN_GEO_TAGS", logError(fmt.Errorf("unknown geo tags: %v; install the geo files that hold them or fix the rule", strings.Join(names, ", "))), map[string]interface{}{
 			"tags": names,
 		}))
+		return
+	}
+
+	// A rule naming an outbound the generated config cannot resolve makes the
+	// next start fail, so reject it here even while the core is stopped.
+	if err = v2ray.ValidateRoutingAReferences(expandedRoutingA); err != nil {
+		common.ResponseError(ctx, logError(err))
 		return
 	}
 

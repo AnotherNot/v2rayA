@@ -19,8 +19,9 @@ const sections = computed(() => [
     description: t("routingA.reference.domain.description"),
     examples: [
       "domain(full: example.com, domain: example.org) -> proxy",
-      "domain(contains: example, regexp: '.*\\.example\\.net') -> proxy",
+      "domain(regexp: '(^|\\.)example\\.net$') -> proxy",
       "domain(geosite: cn) -> direct",
+      "domain(geosite:apple@cn) -> direct",
     ],
   },
   {
@@ -29,6 +30,7 @@ const sections = computed(() => [
     examples: [
       "ip(1.2.3.4, 10.0.0.0/8) -> direct",
       "ip(geoip: private) -> direct",
+      "ip(geoip: private, geoip: cn) -> direct",
       'ip("2001:db8::/32") -> direct',
     ],
   },

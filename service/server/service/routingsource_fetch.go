@@ -9,7 +9,6 @@ import (
 	"time"
 
 	jsoniter "github.com/json-iterator/go"
-	"github.com/v2rayA/RoutingA"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/common/httpClient"
 	"github.com/v2rayA/v2rayA/common/redact"
@@ -161,16 +160,23 @@ func ImportRoutingSource(url, remarks string) (RoutingSource, error) {
 		})
 	}
 	// Name what the core would reject before storing: a restart with an
-	// unparsable set or an unknown geo tag fails and rolls the import back,
-	// and the core's log line is all the user would get. PutRoutingA does
-	// the same for hand-written rules.
-	if _, err := RoutingA.Parse(source); err != nil {
-		return out, common.Coded("ROUTING_RULES_INCOMPATIBLE", fmt.Errorf("the rule set %q does not parse: %w", item.Remarks, err), map[string]interface{}{
+	// unparsable set, an invalid matcher or an unknown geo tag fails and rolls
+	// the import back, and the core's log line is all the user would get.
+	// PutRoutingA does the same for hand-written rules.
+	if err := v2ray.ValidateRoutingAMatchers(source); err != nil {
+		return out, common.Coded("ROUTING_RULES_INCOMPATIBLE", fmt.Errorf("the rule set %q is not valid: %w", item.Remarks, err), map[string]interface{}{
 			"set":    item.Remarks,
 			"detail": err.Error(),
 		})
 	}
-	if missing := dat.Missing(dat.RoutingATags(source)); len(missing) > 0 {
+	missing, err := dat.Missing(dat.RoutingATags(source))
+	if err != nil {
+		return out, common.Coded("ROUTING_RULES_INCOMPATIBLE", err, map[string]interface{}{
+			"set":    item.Remarks,
+			"detail": err.Error(),
+		})
+	}
+	if len(missing) > 0 {
 		names := make([]string, len(missing))
 		for i, r := range missing {
 			names[i] = r.String()

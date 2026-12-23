@@ -156,10 +156,87 @@ func TestXHTTPRangeConfigUnmarshalJSON(t *testing.T) {
 }
 
 func TestXHTTPRangeConfigUnmarshalJSONInvalid(t *testing.T) {
-	for _, in := range []string{`"abc"`, `{"from":1,"to":2}`, "true"} {
+	for _, in := range []string{
+		`"abc"`,
+		`{"from":1,"to":2}`,
+		"true",
+		// The endpoints live in an int32; a value that does not fit would wrap
+		// to the opposite sign and change the setting silently.
+		`"3000000000"`,
+		`"-3000000000"`,
+		`"1-2147483648"`,
+	} {
 		var got XHTTPRangeConfig
 		if err := json.Unmarshal([]byte(in), &got); err == nil {
 			t.Errorf("%s: expected error, got %+v", in, got)
 		}
+	}
+}
+
+func TestXHTTPSettings3XUIFieldsJSONShape(t *testing.T) {
+	s := XHTTPSettings{
+		Mode:                "packet-up",
+		SessionIDPlacement:  "cookie",
+		SessionIDKey:        "x_sess",
+		SessionIDTable:      "abcdef",
+		SessionIDLength:     &XHTTPRangeConfig{From: 8, To: 16},
+		SeqPlacement:        "header",
+		SeqKey:              "X-Seq",
+		UplinkDataPlacement: "header",
+		UplinkDataKey:       "X-Data",
+		UplinkChunkSize:     &XHTTPRangeConfig{From: 64, To: 64},
+		DownloadSettings: &XHTTPDownloadSettings{
+			Address:  "dl.example.com",
+			Port:     443,
+			Network:  "xhttp",
+			Security: "tls",
+			TLSSettings: &TLSSettings{
+				ServerName:  "dl.example.com",
+				Fingerprint: "chrome",
+			},
+			XHTTPSettings: &XHTTPSettings{
+				Path: "/dl",
+				Host: "dl.example.com",
+				Mode: "auto",
+			},
+		},
+	}
+	got, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, want := range []string{
+		`"sessionIDPlacement":"cookie"`,
+		`"sessionIDKey":"x_sess"`,
+		`"sessionIDTable":"abcdef"`,
+		`"sessionIDLength":"8-16"`,
+		`"seqPlacement":"header"`,
+		`"seqKey":"X-Seq"`,
+		`"uplinkDataPlacement":"header"`,
+		`"uplinkDataKey":"X-Data"`,
+		`"uplinkChunkSize":64`,
+		`"downloadSettings":{`,
+		`"address":"dl.example.com"`,
+		`"port":443`,
+		`"tlsSettings":{"serverName":"dl.example.com","fingerprint":"chrome"}`,
+		`"xhttpSettings":{"path":"/dl","host":"dl.example.com","mode":"auto"}`,
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("marshaled settings lack %s: %s", want, got)
+		}
+	}
+	var back XHTTPSettings
+	if err := json.Unmarshal(got, &back); err != nil {
+		t.Fatalf("round trip unmarshal: %v", err)
+	}
+	if back.SessionIDPlacement != s.SessionIDPlacement || back.SessionIDKey != s.SessionIDKey ||
+		back.SessionIDTable != s.SessionIDTable || back.SessionIDLength == nil ||
+		back.SessionIDLength.From != 8 || back.SessionIDLength.To != 16 ||
+		back.SeqPlacement != s.SeqPlacement || back.SeqKey != s.SeqKey ||
+		back.UplinkDataPlacement != s.UplinkDataPlacement || back.UplinkDataKey != s.UplinkDataKey ||
+		back.UplinkChunkSize == nil || back.UplinkChunkSize.From != 64 || back.UplinkChunkSize.To != 64 ||
+		back.DownloadSettings == nil || back.DownloadSettings.Port != 443 ||
+		back.DownloadSettings.XHTTPSettings == nil || back.DownloadSettings.XHTTPSettings.Path != "/dl" {
+		t.Errorf("round trip changed settings: %+v", back)
 	}
 }

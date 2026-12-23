@@ -3,8 +3,6 @@ package v2ray
 import (
 	"fmt"
 	"net"
-	"os"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -68,8 +66,18 @@ func (t *Template) FirstProxyOutboundName(filter func(outboundName string, isGro
 // Returns (serverLine, []domains). serverLine is empty if server is empty.
 func (t *Template) AppendRoutingRuleByMode(mode configure.RulePortMode, inbounds []string) (err error) {
 	firstOutboundTag, _ := t.FirstProxyOutboundName(nil)
+	outbounds := t.outNames()
+	// A group with no connected member is absent from the generated outbounds,
+	// and a rule naming it would either be rejected or drop matching traffic.
+	appendRule := func(rule coreObj.RoutingRule) {
+		if _, ok := outbounds[rule.OutboundTag]; rule.OutboundTag == "" || !ok {
+			log.Warn("routing rule skipped: outbound %q has no connected servers", rule.OutboundTag)
+			return
+		}
+		t.Routing.Rules = append(t.Routing.Rules, rule)
+	}
 	// apple pushing. #495 #479
-	t.Routing.Rules = append(t.Routing.Rules, coreObj.RoutingRule{
+	appendRule(coreObj.RoutingRule{
 		Type:        "field",
 		OutboundTag: "direct",
 		InboundTag:  deepcopy.Copy(inbounds).([]string),
@@ -79,90 +87,82 @@ func (t *Template) AppendRoutingRuleByMode(mode configure.RulePortMode, inbounds
 	case configure.AllowlistMode:
 		// foreign domains with intranet IP should be proxied first rather than directly connected
 		if asset.DoesV2rayAssetExist(asset.BlocklistAsset) {
-			t.Routing.Rules = append(t.Routing.Rules,
-				coreObj.RoutingRule{
-					Type:        "field",
-					OutboundTag: firstOutboundTag,
-					InboundTag:  deepcopy.Copy(inbounds).([]string),
-					Domain:      []string{"ext:" + asset.BlocklistAsset + ":geolocation-!cn"},
-				})
-		} else {
-			t.Routing.Rules = append(t.Routing.Rules,
-				coreObj.RoutingRule{
-					Type:        "field",
-					OutboundTag: firstOutboundTag,
-					InboundTag:  deepcopy.Copy(inbounds).([]string),
-					Domain:      []string{"geosite:geolocation-!cn"},
-				})
-		}
-		t.Routing.Rules = append(t.Routing.Rules,
-			coreObj.RoutingRule{
-				Type:        "field",
-				OutboundTag: "proxy",
-				InboundTag:  deepcopy.Copy(inbounds).([]string),
-				// https://github.com/v2rayA/v2rayA/issues/285
-				Domain: []string{"geosite:google"},
-			},
-			coreObj.RoutingRule{
-				Type:        "field",
-				OutboundTag: "direct",
-				InboundTag:  deepcopy.Copy(inbounds).([]string),
-				Domain:      []string{"geosite:cn"},
-			},
-			coreObj.RoutingRule{
-				Type:        "field",
-				OutboundTag: "proxy",
-				InboundTag:  deepcopy.Copy(inbounds).([]string),
-				IP:          []string{"geoip:hk", "geoip:mo"},
-			},
-			coreObj.RoutingRule{
-				Type:        "field",
-				OutboundTag: "direct",
-				InboundTag:  deepcopy.Copy(inbounds).([]string),
-				IP:          []string{"geoip:private", "geoip:cn"},
-			},
-		)
-	case configure.BlocklistMode:
-		if asset.DoesV2rayAssetExist(asset.BlocklistAsset) {
-			t.Routing.Rules = append(t.Routing.Rules,
-				coreObj.RoutingRule{
-					Type:        "field",
-					OutboundTag: firstOutboundTag,
-					InboundTag:  deepcopy.Copy(inbounds).([]string),
-					Domain:      []string{"ext:" + asset.BlocklistAsset + ":gfw"},
-				},
-				coreObj.RoutingRule{
-					Type:        "field",
-					OutboundTag: firstOutboundTag,
-					InboundTag:  deepcopy.Copy(inbounds).([]string),
-					Domain:      []string{"ext:" + asset.BlocklistAsset + ":greatfire"},
-				})
-		} else {
-			t.Routing.Rules = append(t.Routing.Rules,
-				coreObj.RoutingRule{
-					Type:        "field",
-					OutboundTag: firstOutboundTag,
-					InboundTag:  deepcopy.Copy(inbounds).([]string),
-					Domain:      []string{"geosite:geolocation-!cn"},
-				})
-		}
-
-		t.Routing.Rules = append(t.Routing.Rules,
-			coreObj.RoutingRule{
+			appendRule(coreObj.RoutingRule{
 				Type:        "field",
 				OutboundTag: firstOutboundTag,
 				InboundTag:  deepcopy.Copy(inbounds).([]string),
-				// From: https://github.com/Loyalsoldier/geoip/blob/release/text/telegram.txt
-				IP: []string{"91.105.192.0/23", "91.108.4.0/22", "91.108.8.0/21", "91.108.16.0/21", "91.108.56.0/22",
-					"95.161.64.0/20", "149.154.160.0/20", "185.76.151.0/24", "2001:67c:4e8::/48", "2001:b28:f23c::/47",
-					"2001:b28:f23f::/48", "2a0a:f280:203::/48"},
-			},
-			coreObj.RoutingRule{
+				Domain:      []string{"ext:" + asset.BlocklistAsset + ":geolocation-!cn"},
+			})
+		} else {
+			appendRule(coreObj.RoutingRule{
 				Type:        "field",
-				OutboundTag: "direct",
+				OutboundTag: firstOutboundTag,
 				InboundTag:  deepcopy.Copy(inbounds).([]string),
-			},
-		)
+				Domain:      []string{"geosite:geolocation-!cn"},
+			})
+		}
+		appendRule(coreObj.RoutingRule{
+			Type:        "field",
+			OutboundTag: "proxy",
+			InboundTag:  deepcopy.Copy(inbounds).([]string),
+			// https://github.com/v2rayA/v2rayA/issues/285
+			Domain: []string{"geosite:google"},
+		})
+		appendRule(coreObj.RoutingRule{
+			Type:        "field",
+			OutboundTag: "direct",
+			InboundTag:  deepcopy.Copy(inbounds).([]string),
+			Domain:      []string{"geosite:cn"},
+		})
+		appendRule(coreObj.RoutingRule{
+			Type:        "field",
+			OutboundTag: "proxy",
+			InboundTag:  deepcopy.Copy(inbounds).([]string),
+			IP:          []string{"geoip:hk", "geoip:mo"},
+		})
+		appendRule(coreObj.RoutingRule{
+			Type:        "field",
+			OutboundTag: "direct",
+			InboundTag:  deepcopy.Copy(inbounds).([]string),
+			IP:          []string{"geoip:private", "geoip:cn"},
+		})
+	case configure.BlocklistMode:
+		if asset.DoesV2rayAssetExist(asset.BlocklistAsset) {
+			appendRule(coreObj.RoutingRule{
+				Type:        "field",
+				OutboundTag: firstOutboundTag,
+				InboundTag:  deepcopy.Copy(inbounds).([]string),
+				Domain:      []string{"ext:" + asset.BlocklistAsset + ":gfw"},
+			})
+			appendRule(coreObj.RoutingRule{
+				Type:        "field",
+				OutboundTag: firstOutboundTag,
+				InboundTag:  deepcopy.Copy(inbounds).([]string),
+				Domain:      []string{"ext:" + asset.BlocklistAsset + ":greatfire"},
+			})
+		} else {
+			appendRule(coreObj.RoutingRule{
+				Type:        "field",
+				OutboundTag: firstOutboundTag,
+				InboundTag:  deepcopy.Copy(inbounds).([]string),
+				Domain:      []string{"geosite:geolocation-!cn"},
+			})
+		}
+
+		appendRule(coreObj.RoutingRule{
+			Type:        "field",
+			OutboundTag: firstOutboundTag,
+			InboundTag:  deepcopy.Copy(inbounds).([]string),
+			// From: https://github.com/Loyalsoldier/geoip/blob/release/text/telegram.txt
+			IP: []string{"91.105.192.0/23", "91.108.4.0/22", "91.108.8.0/21", "91.108.16.0/21", "91.108.56.0/22",
+				"95.161.64.0/20", "149.154.160.0/20", "185.76.151.0/24", "2001:67c:4e8::/48", "2001:b28:f23c::/47",
+				"2001:b28:f23f::/48", "2a0a:f280:203::/48"},
+		})
+		appendRule(coreObj.RoutingRule{
+			Type:        "field",
+			OutboundTag: "direct",
+			InboundTag:  deepcopy.Copy(inbounds).([]string),
+		})
 	case configure.RoutingAMode:
 		if err := parseRoutingA(t, deepcopy.Copy(inbounds).([]string)); err != nil {
 			return err
@@ -186,22 +186,7 @@ func parseRoutingA(t *Template, routingInboundTags []string) error {
 	if src.DomainStrategy != "" {
 		t.Routing.DomainStrategy = src.DomainStrategy
 	}
-	lines := strings.Split(configure.GetRoutingA(), "\n")
-	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
-	for i := range lines {
-		hardcodes := hardcodeReplacement.FindAllString(lines[i], -1)
-		for _, hardcode := range hardcodes {
-			env := strings.TrimSuffix(strings.TrimPrefix(hardcode, "$$"), "$$")
-			val, ok := os.LookupEnv(env)
-			if !ok {
-				log.Error("RoutingA: Environment variable \"%v\" is not found", env)
-			} else {
-				log.Info("RoutingA: Environment variable %v=%v", env, strconv.Quote(val))
-			}
-			lines[i] = strings.Replace(lines[i], hardcode, val, 1)
-		}
-	}
-	rules, err := RoutingA.Parse(strings.Join(lines, "\n"))
+	rules, err := RoutingA.Parse(expandRoutingAEnv("RoutingA", configure.GetRoutingA()))
 	if err != nil {
 		log.Warn("parseRoutingA: %v", err)
 		return err
@@ -384,22 +369,7 @@ func parseRoutingA(t *Template, routingInboundTags []string) error {
 // filtered by the given inboundTag. This is used for custom inbound RoutingA rules.
 // It does NOT create any inbounds or outbounds - only routing rules.
 func parseRoutingARules(rulesText string, inboundTag string) (rules []coreObj.RoutingRule, err error) {
-	lines := strings.Split(rulesText, "\n")
-	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
-	for i := range lines {
-		hardcodes := hardcodeReplacement.FindAllString(lines[i], -1)
-		for _, hardcode := range hardcodes {
-			env := strings.TrimSuffix(strings.TrimPrefix(hardcode, "$$"), "$$")
-			val, ok := os.LookupEnv(env)
-			if !ok {
-				log.Error("parseRoutingARules: Environment variable \"%v\" is not found", env)
-			} else {
-				log.Info("parseRoutingARules: Environment variable %v=%v", env, strconv.Quote(val))
-			}
-			lines[i] = strings.Replace(lines[i], hardcode, val, 1)
-		}
-	}
-	parsedRules, err := RoutingA.Parse(strings.Join(lines, "\n"))
+	parsedRules, err := RoutingA.Parse(expandRoutingAEnv("parseRoutingARules", rulesText))
 	if err != nil {
 		return nil, err
 	}
@@ -491,6 +461,10 @@ func (t *Template) setTransparentRouting() (err error) {
 	switch t.Setting.Transparent {
 	case configure.TransparentProxy:
 		// Global transparent: route all transparent inbound to default outbound
+		if _, ok := t.outNames()[defaultOutbound]; defaultOutbound == "" || !ok {
+			log.Warn("transparent proxy rule skipped: no outbound group has a connected server")
+			break
+		}
 		t.Routing.Rules = append(t.Routing.Rules, coreObj.RoutingRule{
 			Type:        "field",
 			InboundTag:  []string{"transparent"},

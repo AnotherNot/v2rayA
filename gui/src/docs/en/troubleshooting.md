@@ -44,8 +44,11 @@ Once the core is found, a start without `geoip.dat` or `geosite.dat` downloads t
 
 ## After an upgrade
 
-A BoltDB database from an older release is migrated on the first start; the old file stays as `bolt.db.bak` (`bolt.db.bak.1` and up when that name is taken), and the accounts have to be registered again. Stop the service and copy the configuration directory before upgrading, then the migration can be repeated from that copy.
+A BoltDB database from an older release is migrated on the first start; the old file stays as `bolt.db.bak` (`bolt.db.bak.1` and up when that name is taken), and the accounts have to be registered again. Stop the service and copy the configuration directory before upgrading, then the migration can be repeated from that copy. An account whose password was stored by a release that hashed it with MD5 is not accepted any more; use Reset the password below to set a new one.
 
 ## Reset the password
 
 Stop the service, run `v2raya --reset-password` as the account the service uses with the same `--config` and `--lite` flags (on Windows the service's directory is under `%ProgramData%\SYSTEM`, not the elevated user's), start it again and register.
+
+
+Node checks use the mode selected in Settings for both the dashboard and the node list. “To server” measures transport reachability; “Through proxy” requests the configured HTTP(S) URL through each tested node. An empty URL uses `https://gstatic.com/generate_204`. Only 2xx responses pass; redirects are not followed. A failed request can mean a problem with the target website, not necessarily a dead node. Checks run in a separate temporary core and do not change group membership or balancing.

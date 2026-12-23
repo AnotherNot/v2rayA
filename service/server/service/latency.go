@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,17 +105,23 @@ func addHosts(tmpl *v2ray.Template, vms []serverObj.ServerObj) {
 	wg.Wait()
 }
 
-func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, customTestUrl string) ([]*configure.Which, error) {
+func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, customTestUrl string) ([]*configure.Which, error) {
+	if err := ValidateNodeProbe("proxy", customTestUrl); err != nil {
+		return nil, err
+	}
 	if customTestUrl != "" {
-		testURL, err := url.Parse(customTestUrl)
-		if err != nil || (testURL.Scheme != "http" && testURL.Scheme != "https") || testURL.Hostname() == "" {
-			return nil, common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL %q must be an HTTP or HTTPS URL with a host", customTestUrl), map[string]interface{}{"testUrl": customTestUrl})
+		testURL, err := parseNodeProbeURL(customTestUrl)
+		if err != nil {
+			return nil, err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		if err := netguard.CheckURL(ctx, testURL); err != nil {
+		if err := netguard.CheckURL(checkCtx, testURL); err != nil {
 			return nil, common.Coded("INVALID_TEST_URL", fmt.Errorf("test URL host is not a public address: %w", err), map[string]interface{}{"testUrl": testURL.Hostname()})
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	var whiches = configure.NewWhiches(which)
 	which = whiches.Get()
@@ -128,7 +133,6 @@ func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParalle
 	if len(which) == 0 {
 		return which, nil
 	}
-	v2rayRunning := v2ray.ProcessManager.Running()
 	wg := new(sync.WaitGroup)
 	vms := make([]serverObj.ServerObj, len(which))
 	//init vmessInfos
@@ -142,40 +146,11 @@ func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParalle
 		}
 		vms[i] = sr.ServerObj
 	}
-	//modify the template based on current configuration
-	var (
-		tmpl *v2ray.Template
-		err  error
-	)
-	if v2rayRunning {
-		tmpl, err = v2ray.NewTemplateFromConnectedServers(nil)
-		if err != nil {
-			if !errors.Is(err, v2ray.NoConnectedServerErr) {
-				log.Warn("NewTemplateFromConnectedServers: %v", err)
-			}
-		}
-	}
-	if tmpl == nil {
-		tmpl = v2ray.NewEmptyTemplate(&configure.Setting{
-			RulePortMode: configure.AllowlistMode,
-			TcpFastOpen:  configure.Default,
-			MuxOn:        configure.No,
-			Transparent:  configure.TransparentClose,
-		})
-		tmpl.SetAPI(nil)
-	}
-	// Until the process manager owns the template, its API producers are
-	// ours to stop on an early return.
-	handedOver := false
-	defer func() {
-		if !handedOver {
-			_ = tmpl.Close()
-		}
-	}()
+	setting := *configure.GetSettingNotNil()
+	setting.MuxOn = configure.No
+	tmpl := v2ray.NewEmptyTemplate(&setting)
+	defer tmpl.Close()
 	inboundPortMap := make([]string, len(vms))
-	pluginPortMap := make(map[int]int)
-	// The probe inbounds exist for one measurement and have no credentials;
-	// they never leave loopback, even when port sharing serves the LAN.
 	listenAddr := "127.0.0.1"
 	var toClose []io.Closer
 	defer func() {
@@ -225,7 +200,6 @@ func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParalle
 				}
 			}
 			pluginPort = port
-			pluginPortMap[i] = port
 		}
 		err := tmpl.InsertMappingOutbound(v, v2rayInboundPort, false, pluginPort, "socks")
 		if err != nil {
@@ -246,19 +220,19 @@ func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParalle
 	tmpl.Routing.DomainStrategy = "AsIs"
 	addHosts(tmpl, vms)
 	tmpl.SetOutboundSockopt()
-	v2ray.ProcessManager.SetLatencyTesting(true)
-	handedOver = true
-	if err := v2ray.ProcessManager.Start(tmpl); err != nil {
-		v2ray.ProcessManager.SetLatencyTesting(false)
-		if v2rayRunning && configure.GetConnectedServers() != nil {
-			if restoreErr := v2ray.UpdateV2RayConfig(); restoreErr != nil {
-				return nil, fmt.Errorf("%v; cannot restart v2ray-core: %w", err, restoreErr)
-			}
-		}
+	if len(tmpl.Inbounds) == 0 {
+		return which, nil
+	}
+	stop, err := startProbeCore(ctx, tmpl, inboundPortMap)
+	if err != nil {
 		return nil, err
 	}
+	defer stop()
 	//limit the concurrency
 	wg = new(sync.WaitGroup)
+	if maxParallel < 1 {
+		maxParallel = 1
+	}
 	cc := make(chan interface{}, maxParallel)
 	for i := range which {
 		if which[i].Latency != "" {
@@ -269,30 +243,35 @@ func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParalle
 		}
 		wg.Add(1)
 		go func(i int) {
-			cc <- nil
+			select {
+			case cc <- nil:
+			case <-ctx.Done():
+				wg.Done()
+				return
+			}
 			defer func() { <-cc; wg.Done() }()
-			httpLatency(which[i], inboundPortMap[i], timeout, customTestUrl)
+			httpLatency(ctx, which[i], inboundPortMap[i], timeout, customTestUrl)
 			if showLog {
 				log.Info("Test done[%v]%v: %v", i+1, which[i].Latency, redact.Link(which[i].Link))
 			}
 		}(i)
 	}
 	wg.Wait()
-	v2ray.ProcessManager.SetLatencyTesting(false)
-	if v2rayRunning && configure.GetConnectedServers() != nil {
-		err := v2ray.UpdateV2RayConfig()
-		if err != nil {
-			return which, fmt.Errorf("cannot restart v2ray-core: %w", err)
+	if ctx.Err() != nil {
+		completed := make([]*configure.Which, 0, len(which))
+		for _, w := range which {
+			if w.Latency != "" {
+				completed = append(completed, w)
+			}
 		}
-	} else {
-		v2ray.ProcessManager.Stop(true)
+		which = completed
 	}
 	if err := configure.NewWhiches(which).SaveLatencies(); err != nil {
 		return nil, fmt.Errorf("failed to save the latency test result: %v", err)
 	}
-	return which, nil
+	return which, ctx.Err()
 }
-func httpLatency(which *configure.Which, port string, timeout time.Duration, customTestUrl string) {
+func httpLatency(ctx context.Context, which *configure.Which, port string, timeout time.Duration, customTestUrl string) {
 	c, err := httpClient.GetHttpClientWithProxy("socks5://127.0.0.1:" + port)
 	if err != nil {
 		which.Latency = "SYSTEM ERROR"
@@ -309,7 +288,7 @@ func httpLatency(which *configure.Which, port string, timeout time.Duration, cus
 	if len(customTestUrl) != 0 {
 		testUrl = customTestUrl
 	}
-	req, err := http.NewRequest("GET", testUrl, nil)
+	req, err := newProbeRequest(ctx, testUrl)
 	if err != nil {
 		which.Latency = "SYSTEM ERROR"
 		return
@@ -321,6 +300,9 @@ func httpLatency(which *configure.Which, port string, timeout time.Duration, cus
 	req.Header.Set("Connection", "close")
 	req.Header.Set("User-Agent", "curl/7.70.0")
 	resp, err := c.Do(req)
+	if err != nil && ctx.Err() != nil {
+		return
+	}
 	setHTTPLatencyResult(which, resp, err, t)
 }
 
@@ -332,7 +314,7 @@ func setHTTPLatencyResult(which *configure.Which, resp *http.Response, err error
 		which.Latency = "SYSTEM ERROR"
 		return
 	}
-	if err != nil || resp.StatusCode < 200 || resp.StatusCode >= 400 {
+	if err != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		if err != nil {
 			var netErr net.Error
 			if errors.As(err, &netErr) && netErr.Timeout() {

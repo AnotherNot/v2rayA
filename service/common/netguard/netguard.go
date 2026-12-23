@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -69,8 +70,12 @@ var blockedPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("2001:db8::/32"),   // documentation
 }
 
+// LookupNetIP resolves a host name to addresses. It matches
+// (*net.Resolver).LookupNetIP.
+type LookupNetIP func(ctx context.Context, network, host string) ([]netip.Addr, error)
+
 // lookupNetIP is a variable so tests can answer without a resolver.
-var lookupNetIP = net.DefaultResolver.LookupNetIP
+var lookupNetIP LookupNetIP = net.DefaultResolver.LookupNetIP
 
 // IsBlocked reports whether addr is one a public fetch must not reach. An
 // invalid address is blocked: a failure to parse must not widen the policy.
@@ -94,18 +99,18 @@ func IsBlocked(addr netip.Addr) bool {
 // CheckHost resolves a host and refuses it when any answer is blocked. A
 // literal address is checked without a lookup.
 func CheckHost(ctx context.Context, host string) error {
-	_, err := resolveHost(ctx, host)
+	_, err := resolveHost(ctx, host, lookupNetIP)
 	return err
 }
 
 // CheckURL refuses a URL whose host resolves to a blocked address. It also
 // rejects a scheme other than HTTP or HTTPS: the fetch path speaks only those.
 func CheckURL(ctx context.Context, u *url.URL) error {
-	_, _, err := resolveURL(ctx, u)
+	_, _, err := resolveURL(ctx, u, lookupNetIP)
 	return err
 }
 
-func resolveURL(ctx context.Context, u *url.URL) (string, []netip.Addr, error) {
+func resolveURL(ctx context.Context, u *url.URL, lookup LookupNetIP) (string, []netip.Addr, error) {
 	if AllowPrivate() {
 		return "", nil, nil
 	}
@@ -118,14 +123,14 @@ func resolveURL(ctx context.Context, u *url.URL) (string, []netip.Addr, error) {
 		return "", nil, fmt.Errorf("netguard: unsupported URL scheme %q", u.Scheme)
 	}
 	host := strings.TrimSuffix(u.Hostname(), ".")
-	addrs, err := resolveHost(ctx, host)
+	addrs, err := resolveHost(ctx, host, lookup)
 	if err != nil {
 		return "", nil, err
 	}
 	return host, addrs, nil
 }
 
-func resolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
+func resolveHost(ctx context.Context, host string, lookup LookupNetIP) ([]netip.Addr, error) {
 	if host == "" {
 		return nil, errors.New("netguard: URL has no host")
 	}
@@ -135,7 +140,7 @@ func resolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
 		}
 		return []netip.Addr{addr}, nil
 	}
-	addrs, err := lookupNetIP(ctx, "ip", host)
+	addrs, err := lookup(ctx, "ip", host)
 	if err != nil {
 		return nil, fmt.Errorf("netguard: cannot resolve %s: %w", host, err)
 	}
@@ -153,7 +158,8 @@ func resolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
 // guardedTransport checks every request, including each redirect, before the
 // underlying transport sees it.
 type guardedTransport struct {
-	base http.RoundTripper
+	base   http.RoundTripper
+	lookup LookupNetIP
 }
 
 type targetKey struct{}
@@ -163,11 +169,38 @@ type targetAddrs struct {
 	addrs []netip.Addr
 }
 
+// reconcileHTTP2 keeps a cloned transport's TLS ALPN and HTTP/2 state in
+// agreement. Transport.Clone copies TLSClientConfig.NextProtos, including
+// the h2 entry the source transport added when it enabled HTTP/2, but a
+// transport with a custom TLS config or dialer does not enable HTTP/2 unless
+// ForceAttemptHTTP2 is set, leaving the clone negotiating h2 it cannot speak.
+func reconcileHTTP2(tr *http.Transport) {
+	if tr.TLSClientConfig == nil || !slices.Contains(tr.TLSClientConfig.NextProtos, "h2") {
+		return
+	}
+	dropH2 := func() {
+		tr.TLSClientConfig.NextProtos = slices.DeleteFunc(tr.TLSClientConfig.NextProtos, func(proto string) bool { return proto == "h2" })
+	}
+	if tr.TLSNextProto != nil {
+		if tr.TLSNextProto["h2"] == nil {
+			dropH2()
+		}
+		return
+	}
+	if tr.Protocols != nil {
+		if !tr.Protocols.HTTP2() {
+			dropH2()
+		}
+		return
+	}
+	tr.ForceAttemptHTTP2 = true
+}
+
 func (t guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if AllowPrivate() {
 		return t.base.RoundTrip(req)
 	}
-	host, addrs, err := resolveURL(req.Context(), req.URL)
+	host, addrs, err := resolveURL(req.Context(), req.URL, t.lookup)
 	if err != nil {
 		return nil, err
 	}
@@ -212,6 +245,14 @@ func (d guardedDialer) DialContext(ctx context.Context, network, address string)
 // so wrapping does not open a second pool. A nil client becomes
 // http.DefaultClient's client without modifying it.
 func WrapClient(c *http.Client) *http.Client {
+	return WrapClientWithLookup(c, lookupNetIP)
+}
+
+// WrapClientWithLookup is WrapClient with host names resolved by lookup
+// instead of the system resolver. It is for fetches that must keep a specific
+// DNS path, such as sockets marked to bypass transparent proxying. A nil
+// lookup uses the package resolver.
+func WrapClientWithLookup(c *http.Client, lookup LookupNetIP) *http.Client {
 	if c == nil {
 		c = http.DefaultClient
 	}
@@ -221,6 +262,9 @@ func WrapClient(c *http.Client) *http.Client {
 	if _, ok := c.Transport.(guardedTransport); ok {
 		return c
 	}
+	if lookup == nil {
+		lookup = lookupNetIP
+	}
 	clone := *c
 	base := clone.Transport
 	if base == nil {
@@ -228,6 +272,7 @@ func WrapClient(c *http.Client) *http.Client {
 	}
 	if tr, ok := base.(*http.Transport); ok {
 		tr = tr.Clone()
+		reconcileHTTP2(tr)
 		dial := tr.DialContext
 		if dial == nil {
 			dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
@@ -236,7 +281,7 @@ func WrapClient(c *http.Client) *http.Client {
 		tr.DialContext = guardedDialer{base: dial}.DialContext
 		base = tr
 	}
-	clone.Transport = guardedTransport{base: base}
+	clone.Transport = guardedTransport{base: base, lookup: lookup}
 	previous := clone.CheckRedirect
 	clone.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) >= MaxRedirects {
@@ -248,7 +293,7 @@ func WrapClient(c *http.Client) *http.Client {
 				return fmt.Errorf("netguard: refusing the redirect from https to %s", req.URL.Scheme)
 			}
 		}
-		if err := CheckURL(req.Context(), req.URL); err != nil {
+		if _, _, err := resolveURL(req.Context(), req.URL, lookup); err != nil {
 			return err
 		}
 		if previous != nil {

@@ -1,4 +1,15 @@
 export default {
+  nodeProbe: {
+    mode: "节点检查模式",
+    server: "连接服务器",
+    proxy: "通过代理",
+    url: "测试 URL",
+    title: "节点检查",
+    hint: "适用于仪表盘和节点列表。“连接服务器”检查与服务器的连接；“通过代理”通过每个节点请求网站。",
+    urlHint:
+      "留空使用 https://gstatic.com/generate_204。请求失败也可能是目标网站不可用。",
+    invalidUrl: "请输入不含凭据的 HTTP(S) URL。",
+  },
   onboarding: {
     title: "使用教程",
     importTitle: "导入节点",
@@ -35,10 +46,17 @@ export default {
     sources: { all: "全部", local: "本地" },
     membersOnly: "仅成员",
     source: "来源",
+    sort: "排序",
+    sorts: {
+      none: "默认",
+      asc: "延迟从低到高",
+      desc: "延迟从高到低",
+    },
     inUse: "使用中",
     addToGroup: "添加到代理组",
     removeFromGroup: "从代理组移除",
     selectAll: "全选",
+    selectFailed: "选中失败节点",
     autoUpdate: "自动更新",
     noSubscriptions: "还没有订阅",
     noSubscriptionsHint: "导入订阅地址后，它的节点归在这里，可手动或定时更新。",
@@ -57,8 +75,10 @@ export default {
     balanced: "自动（{n} 个成员）",
     switchNode: "选择节点",
     proxyGroup: "代理组",
+    proxyGroupHelp:
+      "分组 {proxy} 对应 RoutingA 中的 {defaultRule}。分组名称区分大小写，并按原样显示。菜单只切换当前显示和编辑的分组；流量路由由分流模式或 RoutingA 决定。",
     editGroup: "增删节点",
-    autoFastest: "自动（延迟最低）",
+    autoFastest: "自动（分组策略）",
     emptyGroup: "此分组没有节点",
     updateAll: "全部更新",
     updatedAt: "更新于 {time}",
@@ -123,11 +143,41 @@ export default {
     saveFailed: "无法保存节点：{message}",
   },
   subscription: {
+    updateMode: "自动更新订阅",
+    updateModes: {
+      disabled: "关闭",
+      onStart: "服务启动时",
+      interval: "按间隔",
+      intervalFailsafe: "按间隔并启用故障恢复",
+    },
+    updateModeHelp: {
+      disabled: "仅在手动更新时更改订阅。",
+      onStart:
+        "每次 v2rayA 启动时更新一次；修改订阅地址或更新策略后也会立即更新一次。",
+      interval: "启动时更新一次，之后按设定的间隔更新。",
+      intervalFailsafe:
+        "启动时及按固定间隔更新。如果该订阅的所有服务器都不可用，则按故障间隔重试，直到至少一个恢复可用。",
+    },
+    allowDirectRecovery: "故障恢复时忽略订阅下载路由规则",
+    recoveryRouteHelp:
+      "若通过指定代理恢复失败，允许直接下载。手动及定时更新仍使用所选路径。直接下载会记录日志，网络可以看到订阅服务地址。",
+    updateIntervalMinutes: "定时更新（分钟）",
+    regularHelp: "必填。请输入不小于 1 的整数分钟数。",
+    failureIntervalMinutes: "故障重试（分钟）",
+    failureHelp:
+      "必填，至少 1 分钟。所有服务器不可用时更新；任一服务器恢复后停止重试。",
+    intervalInvalid: "请输入 {minimum} 到 525600 之间的整数。",
+    coreStoppedDirect: "核心已停止。是否绕过代理更新？",
+    coreStoppedDirectAll: "核心已停止。是否绕过代理更新所有订阅？",
+
+    nodeDns: "节点解析 DNS",
+    nodeDnsHint:
+      "auto 保持原有顺序；也可填写纯 IP 的 UDP、TCP、TLS 或 HTTPS DNS。仅在 DNS 劫持开启时生效。DoH 需填写包含路径的完整 URL，例如 https://1.1.1.1/dns-query。不影响测速和订阅下载。",
     settingsTitle: "订阅更新",
     remarks: "别名",
     numberServers: "节点数",
     subscription: "订阅",
-    autoSelect: "订阅自动更新后自动连接其中的新节点",
+    autoSelect: "自动更新订阅后，自动连接该订阅中的新节点",
     autoSelectLabel: "自动选择",
     updated: "订阅已更新",
     saved: "订阅已保存",
@@ -162,7 +212,6 @@ export default {
     exportSaved: "已导出 {file}",
     moreActions: "更多操作",
     helpManual: "查看帮助",
-    switchSite: "切换至备用站点",
     addOutbound: "新增一个代理分组",
     add: "添加",
     close: "关闭",
@@ -210,7 +259,7 @@ export default {
     autoUpdateGfwlist: "自动更新 blocklist 数据",
     preferModeWhenUpdate: "解析订阅链接/更新时优先使用",
     tproxyExcludedInterfaces: "排除的网卡名前缀",
-    tproxyExcludedInterfacesPlaceholder: "docker*、veth*、wg*、ppp*、br-*",
+    tproxyExcludedInterfacesPlaceholder: "docker*、veth*、wg*、ppp*",
     tunAutoRoute: "自动路由",
     ipForwardOn: "开启 IP 转发",
     portSharingOn: "允许局域网的连接",
@@ -260,7 +309,7 @@ export default {
       transparentType:
         "★tproxy: 支持udp，不支持docker。★redirect: docker友好，不支持udp；开启 DNS 接管时，还需要占用本地53端口以应对dns污染。★tun: 由核心打开 TUN 设备并接管默认路由；支持 Linux、Windows、macOS 与 UDP，自动排除 v2rayA 与核心自身，并可按进程名排除其他进程。Windows 与 macOS 上直接查询局域网 DNS 的应用仍会绕过它。",
       tproxyExcludedInterfaces:
-        "设置不经过透明代理的网卡前缀。支持通配符 * (iptables模式下会自动转换为 +)。例如: docker*, veth*, wg*, ppp*, br-*。多个前缀用逗号隔开。",
+        "设置不经过透明代理的网卡前缀。支持通配符 * (iptables模式下会自动转换为 +)。例如: docker*, veth*, wg*, ppp*。多个前缀用逗号隔开。 OpenWrt 默认代理 LAN 网桥流量；在此添加 br-* 会排除这些网桥。",
       tunAutoRoute:
         "开启时，v2rayA 自行安装路由；开启 DNS 接管时还会设置系统 DNS。关闭时，需要提供自定义的启动/停止脚本手动配置路由。",
       tunExcludeProcesses:
@@ -416,6 +465,7 @@ export default {
     realitySpiderX: "Spider X（spx）",
     realityMldsa65Verify: "ML-DSA-65 验证公钥（pqv）",
     vlessEncryption: "加密（encryption）",
+    echConfigList: "ECH 配置列表（echConfigList）",
     method: "方法",
     plugin: "插件",
     pluginImpl: "实现",
@@ -478,8 +528,8 @@ export default {
       optimizeBackend: "是否修改 v2rayA 服务端地址？",
       noBackendFound: "未在 {url} 检测到v2rayA服务端，请确定v2rayA正常运行",
       cannotCommunicate: [
-        "无法通信。如果您的服务端已正常运行，且端口正常开放，原因可能是当前浏览器不允许https站点访问http资源，您可以尝试切换为http备用站点。",
-        "无法通信。火狐浏览器不允许https站点访问http资源，您可以换用Chrome浏览器或切换为http备用站点。",
+        "无法通信。如果服务端已正常运行且端口已开放，原因可能是当前浏览器不允许https页面访问http地址。可以换用Chrome，或直接用http打开服务端地址上的界面。",
+        "无法通信。火狐浏览器不允许https页面访问http地址，请直接用http打开服务端地址上的界面，例如http://localhost:2017。",
       ],
     },
   },
@@ -519,6 +569,7 @@ export default {
       kzIps: "哈萨克斯坦 IP 直连",
       irPreset: "伊朗网站直连",
       trIps: "土耳其 IP 直连",
+      iran: "伊朗站点直连，其余流量走代理",
       ads: "拦截广告域名",
       streaming:
         "流媒体走代理（Netflix、Disney、HBO、Prime Video、YouTube、Spotify、TikTok）",
@@ -526,7 +577,8 @@ export default {
       telegram: "Telegram 走代理",
       ai: "AI 服务走代理",
       dev: "开发者服务走代理（GitHub、GitLab、Docker、npm、JetBrains、Hugging Face）",
-      cnServices: "Apple、Google、Microsoft、Steam 的国内服务与 Bilibili 直连",
+      cnServices:
+        "Apple、Google、Microsoft、Steam 的中国区服务与 Bilibili 直连",
       appleMicrosoft: "Apple 与 Microsoft 直连",
       games: "游戏平台直连",
       speedtest: "测速站点直连",
@@ -580,6 +632,67 @@ export default {
       moveDown: "下移",
       actions: "条目操作",
       raw: "无法识别此语法，已在文本编辑器中保留原文。",
+      noConnectedServers: "没有已连接的服务器",
+      connectedServers: "已连接的服务器：{n}",
+      customOutbound: "自定义出口",
+      invalidGroupName: "名称无效",
+      invalidRuleOutbounds: "规则引用了不可用的出口：",
+      groupEmpty: '分组 "{outbound}" 没有已连接的服务器。',
+      groupInvalid:
+        '分组 "{outbound}" 的名称无效。请使用英文字母、数字和下划线，以字母开头，最多 10 个字符。',
+      groupMissing: '出口 "{outbound}" 不存在。',
+      chooseCategory: "选择地理分类",
+    },
+    geoPicker: {
+      open: "地理分类",
+      title: "选择地理分类",
+      kind: "分类类型",
+      site: "站点",
+      ip: "IP 地址",
+      file: "地理文件",
+      unavailable: "不可用",
+      loading: "正在加载地理资源",
+      retry: "重试",
+      assetInfo: "{size}，更新于 {time}",
+      coreSkew: "文件变更后可能需要重启核心，规则才会使用新内容。",
+      assetMissing: "缺少地理文件 {file}。",
+      assetUnreadable: "无法读取地理文件 {file}。",
+      assetMissingHint: "请安装或更新地理资源，然后重新打开此对话框。",
+      assetUnreadableHint: "文件已损坏或过大，请重新安装地理资源。",
+      search: "搜索",
+      searchTags: "分类名称，例如 GOOGLE 或 CATEGORY",
+      searchDomains: "域名子串（至少 2 个字符）",
+      mode: "搜索模式",
+      modeTags: "分类",
+      modeDomains: "域名",
+      categories: "分类",
+      domains: "域名",
+      entries: "条目",
+      count: "{n} 条",
+      filteredCount: "{filtered} / {total}",
+      loaded: "{shown} / {total}",
+      attrCount: "{attr}: {n}",
+      attrs: "属性",
+      attrsHint: "选中的属性必须全部满足（AND）。",
+      allAttrs: "全部条目",
+      empty: "没有分类",
+      noResults: "没有匹配项",
+      selectTagHint: "选择一个分类以预览其条目。",
+      loadMore: "加载更多",
+      prev: "上一页",
+      next: "下一页",
+      domainMinQuery: "输入至少 2 个字符以搜索域名。",
+      insert: "插入",
+      copy: "复制",
+      copied: "已复制",
+      cancel: "取消",
+      types: {
+        plain: "子串",
+        regex: "正则",
+        domain: "域名",
+        full: "完整域名",
+        cidr: "CIDR",
+      },
     },
     loading: "正在加载规则",
     resetDefault: "恢复默认",
@@ -604,12 +717,12 @@ export default {
       domain: {
         title: "域名",
         description:
-          "full 精确匹配域名，domain 匹配域名及其子域名，contains 和 regexp 分别匹配文本和正则表达式。geosite 使用域名列表，一次调用可包含多个条目。",
+          "full 匹配确切的主机名，domain 匹配域名及其子域名；一次调用中的多个条目为“或”。contains 和不带前缀的值按字面子串匹配；regexp 是不锚定的 RE2 正则，要匹配域名及其子域名请写成 (^{'|'}\\.)example\\.com$。规则按行依次匹配，首条匹配的规则生效；geosite 选择类别。分类选择器可插入 geosite 和 geoip 条目；分类后的 {'@'}属性（例如 geosite:apple{'@'}cn）要求同时具备所有列出的属性。",
       },
       ip: {
         title: "IP 地址",
         description:
-          "支持 IP 地址、CIDR 网段和 geoip 列表。IPv6 地址需要加引号。",
+          "支持 IP 地址、CIDR 网段和 geoip 列表。IPv6 地址需要加引号。分类选择器可插入 geoip 列表。",
       },
       ports: {
         title: "端口与协议",
@@ -619,7 +732,7 @@ export default {
       outbound: {
         title: "出口",
         description:
-          "内置出口为 proxy、direct 和 block，default 指定未匹配规则时的出口。可定义命名的 SOCKS 或 HTTP 出口，user 和 pass 为可选认证参数。",
+          "内置出口为 proxy、direct 和 block，default 指定未匹配规则时的出口，并且无论写在哪里都会最后生效（未写 default 时，未匹配的流量走第一个代理分组）。可定义命名的 SOCKS 或 HTTP 出口，user 和 pass 为可选认证参数。",
       },
     },
     inboundDeprecated:
@@ -628,6 +741,7 @@ export default {
       "当前 RoutingA 配置包含已弃用的入站定义，生成的配置将不会包含这些入站端口。是否继续保存？",
     savedWithWarning: "RoutingA 已保存，但有警告：{warning}",
     saveFailed: "无法保存 RoutingA：{message}",
+    saveBlocked: "无法保存 RoutingA：{message}",
   },
   outbound: {
     addMessage: "请输入你想要添加的代理分组名称：",
@@ -635,14 +749,25 @@ export default {
       '确定删除代理分组 "{outboundName}"？其中的节点将断开，此操作不可撤销。',
     added: "代理分组已添加",
     addFailed: "无法添加代理分组：{message}",
+    nameRequired: "请输入代理分组名称。",
+    nameInvalid:
+      "只能使用英文字母、数字和下划线，须以字母开头，最多 10 个字符。",
+    nameReserved: "proxy、direct 和 block 是保留名称。",
+    nameDuplicate: "已存在同名代理分组。",
     deleted: "代理分组已删除",
     deleteFailed: "无法删除代理分组 {group}：{message}",
+    deleteUsedInRoutingA:
+      '代理分组 "{group}" 正在 RoutingA 中使用，无法删除：{rules}',
     settingSaved: "代理分组设置已保存",
     settingSaveFailed: "无法保存代理分组设置：{message}",
     probeUrl: "探测 URL",
     probeInterval: "探测间隔",
-    probeUnused: "随机模式不探测，按连接分配；这些字段会被忽略。",
     type: "类型",
+    strategies: {
+      leastLoad: "最低负载",
+      roundRobin: "轮流选择",
+      random: "随机选择",
+    },
   },
   proxyGroup: {
     searchNodes: "搜索节点...",
@@ -788,6 +913,10 @@ export default {
       "不支持的加密方式：{cipher}。请改用 aes-128-gcm、aes-256-gcm、chacha20-ietf-poly1305 或 2022-blake3 系列",
     LINK_MALFORMED: "格式错误的 {protocol} 链接：{detail}",
     SUBSCRIPTION_FETCH_FAILED: "无法从 {host} 获取订阅：{detail}",
+    NODE_DNS_INVALID:
+      "请使用不指向本服务 DNS 监听器的纯 IP UDP、TCP、TLS 或 HTTPS DNS 地址。",
+    NODE_DNS_CONFLICT:
+      "已连接订阅的节点域名 {domain} 配置了不同 DNS，请为共享域名选择相同地址。",
     SUBSCRIPTION_EMPTY: "订阅中没有节点。",
     SUBSCRIPTION_NOT_FOUND: "订阅 #{id} 不存在，请刷新页面。",
     SERVER_NOT_FOUND: "节点 #{id} 不存在（共有 {count} 个节点），请刷新页面。",
@@ -821,5 +950,13 @@ export default {
     TUN_SCRIPT_INVALID: "无效的 TUN 路由脚本或 shell：{message}",
     TUN_SCRIPT_ACK_REQUIRED: "请确认 TUN 路由脚本以 root 身份运行。",
     CUSTOM_INBOUND_INVALID: "自定义入站 {field} 无效：{value}",
+    INVALID_GEO_FILE: "地理文件无效：{file}。",
+    UNKNOWN_GEO_TAGS:
+      "未知的地理标签：{tags}。请安装包含它们的文件或修正规则。",
+    GEO_ASSET_MISSING: "缺少地理文件 {file}。",
+    GEO_ASSET_UNREADABLE: "无法读取地理文件 {file}。",
+    GEO_TAG_NOT_FOUND: "在 {file} 中找不到地理标签 {tag}。",
+    GEO_ATTR_NOT_FOUND: "在 {file} 的标签 {tag} 上找不到地理属性 {attr}。",
+    GEO_QUERY_TOO_LONG: "搜索内容过长，最多 {max} 个字符。",
   },
 };

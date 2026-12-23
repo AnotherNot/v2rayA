@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/ipforward"
@@ -49,7 +50,16 @@ func recoverPendingHostState() {
 
 func run() error {
 	recoverPendingHostState()
+	setting := configure.GetSettingNotNil()
+	if configure.MigrateOpenWrtBridgeExclusion(setting, common.IsOpenWrt()) {
+		if err := configure.SetSetting(setting); err != nil {
+			return fmt.Errorf("migrate OpenWrt TPROXY interface exclusions: %w", err)
+		}
+		log.Info("migrated the OpenWrt TPROXY exclusions to include LAN bridge traffic")
+	}
+	stopAutomation := func() {}
 	cleanup := func() {
+		stopAutomation()
 		fmt.Println("Quitting...")
 		// Drain the HTTP server before anything it depends on goes away: a
 		// request still in flight holds a database handle, and closing the
@@ -109,6 +119,7 @@ func run() error {
 			log.Error("failed to start v2ray-core: %v", err)
 		}
 	}
+	stopAutomation = service.StartAutomation()
 	//w := configure.GetConnectedServers()
 	//log.Println(err, ", which:", w)
 	//_ = configure.ClearConnected()

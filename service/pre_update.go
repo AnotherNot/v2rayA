@@ -2,10 +2,8 @@ package main
 
 import (
 	"errors"
-	"sync"
 	"time"
 
-	"github.com/v2rayA/v2rayA/common/redact"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset/dat"
@@ -13,57 +11,8 @@ import (
 	"github.com/v2rayA/v2rayA/server/service"
 )
 
-func updateSubscriptions() {
-	subs := configure.GetSubscriptions()
-	lenSubs := len(subs)
-	control := make(chan struct{}, 2) // concurrency limit: update 2 subscriptions at a time
-	// Disconnect from subscriptions before auto-selecting servers from them
-	// to limit the number of connected servers and avoid hitting the limit
-	shouldDisconnect := true
-	err := service.AutoSelectServersFromSubscriptions(shouldDisconnect)
-	if err != nil {
-		log.Error("[AutoSelect] Failed to disconnect servers from subscriptions -- err: %v", err)
-	}
-	wg := new(sync.WaitGroup)
-	for i := 0; i < lenSubs; i++ {
-		wg.Add(1)
-		go func(i int) {
-			control <- struct{}{}
-			defer wg.Done()
-			defer func() { <-control }()
-			runSubscriptionUpdate(i, func() {
-				err := service.UpdateSubscription(i, false)
-				if err != nil {
-					log.Info("[AutoUpdate] Subscriptions: Failed to update subscription -- ID: %d, err: %v", i, err)
-				} else {
-					log.Info("[AutoUpdate] Subscriptions: Complete updating subscription -- ID: %d, Address: %s", i, redact.URL(subs[i].Address))
-				}
-			})
-		}(i)
-	}
-	wg.Wait()
-	shouldDisconnect = false
-	err2 := service.AutoSelectServersFromSubscriptions(shouldDisconnect)
-	if err2 != nil {
-		log.Error("[AutoSelect] Failed to auto-select servers from subscriptions -- err: %v", err2)
-	}
-
-}
-
-func runSubscriptionUpdate(index int, update func()) (panicked bool) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			log.Error("[AutoUpdate] subscription %d: panic: %v", index, recovered)
-			panicked = true
-		}
-	}()
-	update()
-	return false
-}
-
 func initUpdatingTicker() {
 	conf.TickerUpdateGFWList = time.NewTicker(24 * time.Hour * 365 * 100)
-	conf.TickerUpdateSubscription = time.NewTicker(24 * time.Hour * 365 * 100)
 	conf.TickerUpdateRoutingSource = time.NewTicker(24 * time.Hour)
 	conf.TickerUpdateDnsSource = time.NewTicker(24 * time.Hour)
 	go func() {
@@ -75,11 +24,6 @@ func initUpdatingTicker() {
 			case err != nil:
 				log.Info("[AutoUpdate] GFWList: %v", err)
 			}
-		}
-	}()
-	go func() {
-		for range conf.TickerUpdateSubscription.C {
-			updateSubscriptions()
 		}
 	}()
 	go func() {
@@ -131,15 +75,6 @@ func checkUpdate() {
 		}
 	}
 
-	// check for subscription updates
-	if setting.SubscriptionAutoUpdateMode == configure.AutoUpdate ||
-		setting.SubscriptionAutoUpdateMode == configure.AutoUpdateAtIntervals {
-
-		if setting.SubscriptionAutoUpdateMode == configure.AutoUpdateAtIntervals {
-			conf.TickerUpdateSubscription.Reset(configure.IntervalHours(setting.SubscriptionAutoUpdateIntervalHour))
-		}
-		go updateSubscriptions()
-	}
 	// check for server updates
 	go func() {
 		f := func() {

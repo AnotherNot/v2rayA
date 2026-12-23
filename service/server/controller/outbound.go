@@ -59,6 +59,10 @@ func PutOutbound(ctx *gin.Context) {
 		common.ResponseError(ctx, badRequest("outbound", "request body must be a JSON object with a non-empty \"outbound\" string"))
 		return
 	}
+	if err := service.ValidateOutboundSetting(data.Setting); err != nil {
+		common.ResponseError(ctx, badRequest("outbound setting", err.Error()))
+		return
+	}
 	err := service.ApplyCoreConfig(func() func() error {
 		previous := configure.GetOutboundSetting(data.Outbound)
 		return func() error { return configure.SetOutboundSetting(data.Outbound, previous) }
@@ -97,18 +101,14 @@ func DeleteOutbound(ctx *gin.Context) {
 		return
 	}
 
+	if err := service.CheckOutboundNotUsedByRoutingA(data.Outbound); err != nil {
+		common.ResponseError(ctx, logError(err))
+		return
+	}
+
 	// Check if any custom inbound is bound to this outbound group
-	boundInbounds := configure.GetCustomInboundsByOutbound(data.Outbound)
-	if len(boundInbounds) > 0 {
-		names := make([]string, len(boundInbounds))
-		for i, ci := range boundInbounds {
-			names[i] = fmt.Sprintf("%s (port %d, %s)", ci.Tag, ci.Port, ci.Protocol)
-		}
-		common.ResponseError(ctx, logError(fmt.Errorf(
-			"cannot delete outbound group '%s': the following custom inbounds are bound to it:\n%s\nPlease unbind them first",
-			data.Outbound,
-			strings.Join(names, "\n"),
-		)))
+	if err := service.BoundCustomInboundsError(data.Outbound, "delete"); err != nil {
+		common.ResponseError(ctx, logError(err))
 		return
 	}
 

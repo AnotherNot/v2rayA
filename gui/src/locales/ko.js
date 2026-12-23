@@ -1,4 +1,15 @@
 export default {
+  nodeProbe: {
+    mode: "노드 검사 모드",
+    server: "서버 연결",
+    proxy: "프록시 경유",
+    url: "검사 URL",
+    title: "노드 검사",
+    hint: "대시보드와 노드 목록에 적용됩니다. 서버 연결은 서버 접속을 확인하고, 프록시 경유는 각 노드를 통해 웹사이트를 요청합니다.",
+    urlHint:
+      "비워 두면 https://gstatic.com/generate_204를 사용합니다. 요청 실패는 대상 웹사이트의 문제일 수도 있습니다.",
+    invalidUrl: "인증 정보가 없는 HTTP(S) URL을 입력하세요.",
+  },
   onboarding: {
     title: "사용 안내",
     importTitle: "노드 가져오기",
@@ -36,10 +47,17 @@ export default {
     sources: { all: "전체", local: "로컬" },
     membersOnly: "구성원만",
     source: "출처",
+    sort: "정렬",
+    sorts: {
+      none: "기본",
+      asc: "지연 시간 낮은 순",
+      desc: "지연 시간 높은 순",
+    },
     inUse: "사용 중",
     addToGroup: "프록시 그룹에 추가",
     removeFromGroup: "프록시 그룹에서 제거",
     selectAll: "전체 선택",
+    selectFailed: "실패한 노드 선택",
     autoUpdate: "자동 업데이트",
     noSubscriptions: "아직 구독이 없습니다",
     noSubscriptionsHint:
@@ -59,8 +77,10 @@ export default {
     balanced: "자동 (멤버 {n}개)",
     switchNode: "전환",
     proxyGroup: "프록시 그룹",
+    proxyGroupHelp:
+      "{proxy} 그룹은 RoutingA에서 {defaultRule}에 해당합니다. 그룹 이름은 대소문자를 구분하며 저장된 그대로 표시됩니다. 메뉴는 표시하고 편집할 그룹만 바꾸며, 트래픽 경로는 분할 모드와 RoutingA가 결정합니다.",
     editGroup: "노드 추가/삭제",
-    autoFastest: "자동 (최저 지연 시간)",
+    autoFastest: "자동 (그룹 전략)",
     emptyGroup: "이 그룹에 노드가 없습니다",
     updateAll: "모두 업데이트",
     updatedAt: "업데이트: {time}",
@@ -125,11 +145,43 @@ export default {
     saveFailed: "서버 저장 실패: {message}",
   },
   subscription: {
+    updateMode: "구독 자동 업데이트",
+    updateModes: {
+      disabled: "사용 안 함",
+      onStart: "서비스 시작 시",
+      interval: "주기적으로",
+      intervalFailsafe: "주기적 업데이트 및 장애 복구",
+    },
+    updateModeHelp: {
+      disabled: "수동으로 업데이트할 때만 구독이 변경됩니다.",
+      onStart:
+        "v2rayA가 시작될 때마다 한 번, 주소나 업데이트 정책을 변경하면 즉시 한 번 업데이트합니다.",
+      interval: "시작할 때 한 번 업데이트한 뒤 설정된 주기로 업데이트합니다.",
+      intervalFailsafe:
+        "시작 시와 정기 주기에 업데이트합니다. 구독의 모든 서버가 사용할 수 없으면 하나가 복구될 때까지 장애 주기로 다시 시도합니다.",
+    },
+    allowDirectRecovery: "장애 복구 중 구독 다운로드 경로 규칙 무시",
+    recoveryRouteHelp:
+      "설정된 프록시를 통한 복구가 실패하면 직접 다운로드를 허용합니다. 수동 및 정기 업데이트 경로는 유지됩니다. 직접 시도는 기록되며 네트워크에 구독 서비스 주소가 노출됩니다.",
+    updateIntervalMinutes: "정기 간격 (분)",
+    regularHelp: "필수입니다. 1 이상의 정수(분)를 입력하세요.",
+    failureIntervalMinutes: "실패 재시도 (분)",
+    failureHelp:
+      "필수, 최소 1분. 모든 서버가 불가능할 때 갱신하며 하나가 복구되면 재시도를 중지합니다.",
+    intervalInvalid: "{minimum}부터 525600까지의 정수를 입력하세요.",
+    coreStoppedDirect:
+      "코어가 중지되었습니다. 프록시를 거치지 않고 업데이트하시겠습니까?",
+    coreStoppedDirectAll:
+      "코어가 중지되었습니다. 모든 구독을 프록시를 거치지 않고 업데이트하시겠습니까?",
+
+    nodeDns: "노드 DNS",
+    nodeDnsHint:
+      "auto는 기존 순서를 유지합니다. 또는 순수 IP 기반 UDP, TCP, TLS, HTTPS DNS를 입력하세요. DNS 하이재킹이 켜져 있을 때만 적용됩니다. DoH에는 https://1.1.1.1/dns-query처럼 경로가 포함된 URL이 필요합니다. 지연 시간 테스트와 구독 다운로드에는 영향이 없습니다.",
     settingsTitle: "구독 업데이트",
     remarks: "별칭",
     numberServers: "서버 수",
     subscription: "구독",
-    autoSelect: "구독이 자동 업데이트된 후 구독의 새 서버에 자동으로 연결",
+    autoSelect: "구독 자동 업데이트 후 새 서버에 자동으로 연결",
     autoSelectLabel: "자동 선택",
     updated: "구독 업데이트됨",
     saved: "구독 저장됨",
@@ -164,7 +216,6 @@ export default {
     exportSaved: "{file} 저장됨",
     moreActions: "추가 작업",
     helpManual: "도움말 및 설명서",
-    switchSite: "대체 사이트로 전환",
     addOutbound: "프록시 그룹 추가",
     add: "추가",
     close: "닫기",
@@ -211,7 +262,7 @@ export default {
     autoUpdateGfwlist: "blocklist 데이터 자동 업데이트",
     preferModeWhenUpdate: "구독 및 blocklist 데이터 업데이트 시 모드",
     tproxyExcludedInterfaces: "제외할 인터페이스 접두사",
-    tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*, br-*",
+    tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*",
     tunAutoRoute: "자동 라우트",
     ipForwardOn: "IP 포워딩",
     portSharingOn: "포트 공유",
@@ -266,7 +317,7 @@ export default {
       transparentType:
         "★tproxy: UDP를 지원하지만 Docker는 지원하지 않습니다. ★redirect: Docker에 적합하지만 UDP를 지원하지 않습니다. DNS 가로채기가 켜져 있을 때 DNS 오염 방지를 위해 로컬 포트 53을 사용합니다. ★tun: 코어가 TUN 장치를 열고 기본 라우트를 가져갑니다. Linux, Windows, macOS와 UDP를 지원하며 v2rayA와 코어를 자동으로 제외하고 다른 프로세스를 이름으로 제외할 수 있습니다. Windows와 macOS에서는 LAN DNS에 직접 질의하는 애플리케이션이 여전히 우회합니다.",
       tproxyExcludedInterfaces:
-        "투명 프록시를 거치지 않을 네트워크 인터페이스 접두사를 설정합니다. 와일드카드 *를 지원합니다(iptables 모드에서는 자동으로 +로 변환). 예: docker*, veth*, wg*, ppp*, br-*. 여러 접두사는 쉼표로 구분하세요.",
+        "투명 프록시를 거치지 않을 네트워크 인터페이스 접두사를 설정합니다. 와일드카드 *를 지원합니다(iptables 모드에서는 자동으로 +로 변환). 예: docker*, veth*, wg*, ppp*. 여러 접두사는 쉼표로 구분하세요. OpenWrt에서는 기본적으로 LAN 브리지 트래픽도 프록시를 거칩니다. 여기에 br-*를 추가하면 제외됩니다.",
       tunAutoRoute:
         "활성화하면 v2rayA가 라우트를 직접 설치하고 DNS 가로채기가 켜져 있을 때 시스템 DNS 설정을 변경합니다. 비활성화하면 라우팅을 직접 구성할 시작/종료 스크립트를 제공해야 합니다.",
       tunExcludeProcesses:
@@ -424,6 +475,7 @@ export default {
     realitySpiderX: "Spider X (spx)",
     realityMldsa65Verify: "ML-DSA-65 검증 키 (pqv)",
     vlessEncryption: "암호화 (encryption)",
+    echConfigList: "ECH 구성 목록 (echConfigList)",
     method: "방식",
     plugin: "플러그인",
     pluginImpl: "구현",
@@ -489,8 +541,8 @@ export default {
       noBackendFound:
         "{url}에서 v2rayA를 찾을 수 없습니다. 해당 주소에서 v2rayA가 실행 중인지 확인하세요.",
       cannotCommunicate: [
-        "통신할 수 없습니다. 서비스가 실행 중이고 포트가 올바르게 열려 있다면 현재 브라우저가 HTTPS 사이트의 HTTP 리소스 접근을 허용하지 않기 때문일 수 있습니다. Chrome을 사용하거나 대체 HTTP 사이트로 전환해 보세요.",
-        "통신할 수 없습니다. Firefox는 HTTPS 사이트의 HTTP 리소스 접근을 허용하지 않습니다. 대체 HTTP 사이트로 전환해 보세요.",
+        "통신할 수 없습니다. 서비스가 실행 중이고 포트가 열려 있다면 브라우저가 HTTPS 페이지의 HTTP 주소 접근을 막고 있을 수 있습니다. Chrome을 사용하거나 서비스 주소에서 HTTP로 GUI를 여세요.",
+        "통신할 수 없습니다. Firefox는 HTTPS 페이지의 HTTP 주소 접근을 허용하지 않습니다. 서비스 주소에서 HTTP로 GUI를 여세요(예: http://localhost:2017).",
       ],
     },
   },
@@ -530,6 +582,7 @@ export default {
       kzIps: "카자흐스탄 IP 직접 연결",
       irPreset: "이란 사이트 직접 연결",
       trIps: "튀르키예 IP 직접 연결",
+      iran: "이란 사이트는 직접 연결, 나머지는 프록시",
       ads: "광고 도메인 차단",
       streaming:
         "스트리밍은 프록시 (Netflix, Disney, HBO, Prime Video, YouTube, Spotify, TikTok)",
@@ -593,6 +646,70 @@ export default {
       moveDown: "아래로 이동",
       actions: "항목 작업",
       raw: "인식할 수 없는 문법입니다. 텍스트 편집기에 원문을 보존합니다.",
+      noConnectedServers: "연결된 서버 없음",
+      connectedServers: "연결된 서버: {n}개",
+      customOutbound: "사용자 지정 아웃바운드",
+      invalidGroupName: "잘못된 이름",
+      invalidRuleOutbounds: "규칙이 사용할 수 없는 아웃바운드를 참조합니다:",
+      groupEmpty: '"{outbound}" 그룹에 연결된 서버가 없습니다.',
+      groupInvalid:
+        '"{outbound}" 그룹 이름이 잘못되었습니다. 영문자, 숫자, 밑줄만 사용하고 영문자로 시작하며 10자 이하여야 합니다.',
+      groupMissing: '"{outbound}" 아웃바운드가 없습니다.',
+      chooseCategory: "지오 분류 선택",
+    },
+    geoPicker: {
+      open: "지오 분류",
+      title: "지오 분류 선택",
+      kind: "분류 유형",
+      site: "사이트",
+      ip: "IP 주소",
+      file: "지오 파일",
+      unavailable: "사용 불가",
+      loading: "지오 자산 불러오는 중",
+      retry: "다시 시도",
+      assetInfo: "{size}, 업데이트 {time}",
+      coreSkew:
+        "파일이 바뀌면 규칙에 반영되도록 코어를 다시 시작해야 할 수 있습니다.",
+      assetMissing: "{file} 지오 파일이 없습니다.",
+      assetUnreadable: "{file} 지오 파일을 읽을 수 없습니다.",
+      assetMissingHint:
+        "지오 자산을 설치하거나 업데이트한 뒤 이 대화 상자를 다시 여세요.",
+      assetUnreadableHint:
+        "파일이 손상되었거나 너무 큽니다. 지오 자산을 다시 설치하세요.",
+      search: "검색",
+      searchTags: "분류 이름, 예: GOOGLE 또는 CATEGORY",
+      searchDomains: "도메인 부분 문자열(2자 이상)",
+      mode: "검색 모드",
+      modeTags: "분류",
+      modeDomains: "도메인",
+      categories: "분류",
+      domains: "도메인",
+      entries: "항목",
+      count: "항목 {n}개",
+      filteredCount: "{filtered} / {total}",
+      loaded: "{shown} / {total}",
+      attrCount: "{attr}: {n}",
+      attrs: "속성",
+      attrsHint: "선택한 속성을 모두 충족해야 합니다(AND).",
+      allAttrs: "모든 항목",
+      empty: "분류가 없습니다",
+      noResults: "일치하는 항목이 없습니다",
+      selectTagHint: "분류를 선택하면 항목을 미리 볼 수 있습니다.",
+      loadMore: "더 불러오기",
+      prev: "이전",
+      next: "다음",
+      domainMinQuery: "도메인을 검색하려면 2자 이상 입력하세요.",
+      insert: "삽입",
+      copy: "복사",
+      copied: "복사됨",
+      cancel: "취소",
+      types: {
+        plain: "부분 문자열",
+        regex: "정규식",
+        domain: "도메인",
+        full: "전체 도메인",
+        cidr: "CIDR",
+      },
     },
     loading: "규칙 불러오는 중",
     resetDefault: "기본값 복원",
@@ -617,12 +734,12 @@ export default {
       domain: {
         title: "도메인",
         description:
-          "full은 정확한 도메인, domain은 하위 도메인까지, contains와 regexp는 각각 텍스트와 정규식을 일치시킵니다. geosite는 도메인 목록을 사용하며 한 호출에 여러 항목을 넣을 수 있습니다.",
+          "full은 정확한 호스트 하나, domain은 도메인과 하위 도메인을 일치시키며 한 호출의 여러 항목은 OR입니다. contains와 접두사 없는 값은 리터럴 부분 문자열이고, regexp는 비앵커 RE2 패턴이므로 도메인과 하위 도메인을 맞추려면 (^{'|'}\\.)example\\.com$처럼 앵커를 붙이세요. 별도의 줄은 순서대로 검사하며 처음 일치하는 규칙이 적용되고, geosite는 범주를 선택합니다. 분류 선택기는 geosite 및 geoip 항목을 삽입합니다. 분류 뒤의 {'@'}속성(예: geosite:apple{'@'}cn)은 나열된 속성을 모두 요구합니다.",
       },
       ip: {
         title: "IP 주소",
         description:
-          "IP 주소, CIDR 범위 또는 geoip 목록을 일치시킵니다. IPv6 주소는 따옴표로 묶으세요.",
+          "IP 주소, CIDR 범위 또는 geoip 목록을 일치시킵니다. IPv6 주소는 따옴표로 묶으세요. 분류 선택기로 geoip 목록을 삽입할 수 있습니다.",
       },
       ports: {
         title: "포트 및 프로토콜",
@@ -632,7 +749,7 @@ export default {
       outbound: {
         title: "아웃바운드",
         description:
-          "기본 아웃바운드는 proxy, direct, block이며 default는 일치하는 규칙이 없을 때 사용할 아웃바운드를 지정합니다. 이름이 있는 SOCKS 또는 HTTP 아웃바운드를 정의하고 user와 pass를 선택적으로 지정할 수 있습니다.",
+          "기본 아웃바운드는 proxy, direct, block이며 default는 일치하는 규칙이 없을 때 사용할 아웃바운드를 지정합니다. default는 텍스트의 어디에 쓰든 항상 마지막에 적용됩니다(default가 없으면 일치하지 않은 트래픽은 첫 번째 프록시 그룹으로 갑니다). 이름이 있는 SOCKS 또는 HTTP 아웃바운드를 정의하고 user와 pass를 선택적으로 지정할 수 있습니다.",
       },
     },
     inboundDeprecated:
@@ -641,6 +758,7 @@ export default {
       "이 RoutingA 구성에는 더 이상 사용되지 않는 인바운드 정의가 있습니다. 생성된 구성에는 해당 인바운드 포트가 포함되지 않습니다. 계속 저장하시겠습니까?",
     savedWithWarning: "경고와 함께 RoutingA 저장됨: {warning}",
     saveFailed: "RoutingA 저장 실패: {message}",
+    saveBlocked: "RoutingA 저장 실패: {message}",
   },
   outbound: {
     addMessage: "추가할 프록시 그룹 이름을 입력하세요:",
@@ -648,15 +766,25 @@ export default {
       '프록시 그룹 "{outboundName}"을(를) 삭제하시겠습니까? 해당 그룹의 노드 연결이 해제됩니다. 이 작업은 취소할 수 없습니다.',
     added: "프록시 그룹 추가됨",
     addFailed: "프록시 그룹 추가 실패: {message}",
+    nameRequired: "프록시 그룹 이름을 입력하세요.",
+    nameInvalid:
+      "영문자, 숫자, 밑줄만 사용하고 영문자로 시작하며 10자 이하여야 합니다.",
+    nameReserved: "proxy, direct, block 이름은 예약되어 있습니다.",
+    nameDuplicate: "같은 이름의 프록시 그룹이 이미 있습니다.",
     deleted: "프록시 그룹 삭제됨",
     deleteFailed: "프록시 그룹 {group} 삭제 실패: {message}",
+    deleteUsedInRoutingA:
+      '프록시 그룹 "{group}"은(는) RoutingA에서 사용 중이라 삭제할 수 없습니다: {rules}',
     settingSaved: "프록시 그룹 설정 저장됨",
     settingSaveFailed: "프록시 그룹 설정 저장 실패: {message}",
     probeUrl: "탐색 URL",
     probeInterval: "탐색 간격",
-    probeUnused:
-      "무작위 모드는 탐색 없이 연결마다 분산합니다. 이 필드는 무시됩니다.",
     type: "유형",
+    strategies: {
+      leastLoad: "최소 부하",
+      roundRobin: "순차 선택",
+      random: "무작위 선택",
+    },
   },
   proxyGroup: {
     searchNodes: "노드 검색...",
@@ -803,6 +931,10 @@ export default {
       "지원되지 않는 암호화 방식: {cipher}. aes-128-gcm, aes-256-gcm, chacha20-ietf-poly1305 또는 2022-blake3 방식을 사용하세요",
     LINK_MALFORMED: "잘못된 {protocol} 링크: {detail}",
     SUBSCRIPTION_FETCH_FAILED: "{host}에서 구독 가져오기 실패: {detail}",
+    NODE_DNS_INVALID:
+      "이 서비스의 DNS 리스너를 가리키지 않는 순수 IP 기반 UDP, TCP, TLS, HTTPS DNS 주소를 사용하세요.",
+    NODE_DNS_CONFLICT:
+      "연결된 구독에서 노드 도메인 {domain}에 서로 다른 DNS를 사용합니다. 공유 도메인에는 같은 주소를 선택하세요.",
     SUBSCRIPTION_EMPTY: "구독에 서버 없음.",
     SUBSCRIPTION_NOT_FOUND: "구독 #{id} 없음. 페이지를 새로 고치세요.",
     SERVER_NOT_FOUND:
@@ -842,5 +974,14 @@ export default {
     TUN_SCRIPT_ACK_REQUIRED:
       "TUN 라우트 스크립트가 root 권한으로 실행됨을 확인하세요.",
     CUSTOM_INBOUND_INVALID: "잘못된 사용자 지정 인바운드 {field}: {value}",
+    INVALID_GEO_FILE: "잘못된 지오 파일: {file}.",
+    UNKNOWN_GEO_TAGS:
+      "알 수 없는 지오 태그: {tags}. 해당 태그가 있는 파일을 설치하거나 규칙을 수정하세요.",
+    GEO_ASSET_MISSING: "{file} 지오 파일이 없습니다.",
+    GEO_ASSET_UNREADABLE: "{file} 지오 파일을 읽을 수 없습니다.",
+    GEO_TAG_NOT_FOUND: "{file}에서 지오 태그 {tag}을(를) 찾을 수 없습니다.",
+    GEO_ATTR_NOT_FOUND:
+      "{file}의 {tag} 태그에서 지오 속성 {attr}을(를) 찾을 수 없습니다.",
+    GEO_QUERY_TOO_LONG: "검색어가 너무 깁니다. 최대 {max}자까지 사용하세요.",
   },
 };

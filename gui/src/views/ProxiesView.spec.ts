@@ -12,6 +12,7 @@ import { useAppStore } from "@/stores/app";
 import { dialogState, closeAllDialogs } from "@/composables/useDialog";
 import ImportDialog from "@/dialogs/Import.vue";
 import ServerDialog from "@/dialogs/Server/index.vue";
+import { whichKey } from "./nodes/model";
 import ProxiesView from "./ProxiesView.vue";
 import NodeCard from "./proxies/NodeCard.vue";
 import NodeListItem from "./proxies/NodeListItem.vue";
@@ -55,11 +56,14 @@ beforeEach(async () => {
   vi.mocked(getTouch).mockImplementation(async () => fixture());
   vi.mocked(putOutboundConnections).mockResolvedValue(fixture());
   wrapper = mountWithApp(ProxiesView);
-  useAppStore().outboundName = "media";
+  const store = useAppStore();
+  store.setOutbounds(["proxy", "media", "other"]);
+  store.outboundName = "media";
   await flushPromises();
 });
 afterEach(() => {
   wrapper.unmount();
+  vi.unstubAllGlobals();
   window.innerWidth = originalWidth;
   window.dispatchEvent(new Event("resize"));
   closeAllDialogs();
@@ -166,11 +170,82 @@ describe("unified proxies page", () => {
       "vmess://north",
     );
   });
+  test("identical local nodes keep distinct keys and select and batch independently", async () => {
+    wrapper.unmount();
+    const response = fixture();
+    const base = response.touch.servers[0];
+    response.touch.servers.push(
+      { ...base, id: 3, name: "Twin", address: "twin.example:443" },
+      { ...base, id: 4, name: "Twin", address: "twin.example:443" },
+    );
+    response.touch.connectedServer = [
+      { id: 3, _type: "server", outbound: "media" },
+      { id: 4, _type: "server", outbound: "media" },
+    ];
+    vi.mocked(getTouch).mockImplementation(async () =>
+      structuredClone(response),
+    );
+    vi.mocked(putOutboundConnections).mockImplementation(
+      async ({ outbound, touches }) => {
+        response.touch.connectedServer = [
+          ...response.touch.connectedServer!.filter(
+            (w) => (w.outbound ?? "proxy") !== outbound,
+          ),
+          ...touches.map((w) => ({ ...w, outbound })),
+        ];
+        return structuredClone(response);
+      },
+    );
+    wrapper = mountWithApp(ProxiesView);
+    const store = useAppStore();
+    store.setOutbounds(["proxy", "media", "other"]);
+    store.outboundName = "media";
+    await flushPromises();
+    const twins = wrapper
+      .findAllComponents(NodeCard)
+      .filter((card) => card.props("row").name === "Twin");
+    expect(twins).toHaveLength(2);
+    expect(twins[0].vm.$.vnode.key).not.toBe(twins[1].vm.$.vnode.key);
+    await twins[0].getComponent(VCheckboxBtn).get("input").setValue(true);
+    expect(twins[0].props("checked")).toBe(true);
+    expect(twins[1].props("checked")).toBe(false);
+    expect(wrapper.get(".proxies__batch").text()).toContain("1 selected");
+    await button("Remove from proxy group").trigger("click");
+    await flushPromises();
+    await listItem("media").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await flushPromises();
+    expect(putOutboundConnections).toHaveBeenCalledWith({
+      outbound: "media",
+      touches: [{ id: 4, _type: "server" }],
+    });
+  });
+  test("desktop batch remove lists only the selected nodes' groups and preserves other members", async () => {
+    const north = wrapper.findAllComponents(NodeCard)[0];
+    await north.getComponent(VCheckboxBtn).get("input").setValue(true);
+    await button("Remove from proxy group").trigger("click");
+    await flushPromises();
+    const titles = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-item-title"),
+    ].map((item) => item.textContent?.trim());
+    expect(titles).toEqual(["media"]);
+    await listItem("media").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await flushPromises();
+    expect(putOutboundConnections).toHaveBeenCalledWith({
+      outbound: "media",
+      touches: [{ id: 1, _type: "subscriptionServer", sub: 0 }],
+    });
+  });
   test("on a phone the batch bar folds everything but the test button", async () => {
     wrapper.unmount();
     asPhone();
     wrapper = mountWithApp(ProxiesView);
-    useAppStore().outboundName = "media";
+    const store = useAppStore();
+    store.setOutbounds(["proxy", "media", "other"]);
+    store.outboundName = "media";
     await flushPromises();
     const bar = wrapper.get(".proxies__batch");
     await wrapper
@@ -192,10 +267,30 @@ describe("unified proxies page", () => {
       ...document.body.querySelectorAll<HTMLElement>(".v-list-subheader"),
     ].map((h) => h.textContent?.trim());
     expect(headings).toEqual(["Add to proxy group", "Remove from proxy group"]);
-    expect(listItem("PROXY")).toBeTruthy();
+    expect(listItem("proxy")).toBeTruthy();
     expect(listItem("Delete")).toBeTruthy();
     expect(listItem("Export to clipboard")).toBeTruthy();
     expect(listItem("Export to TXT file")).toBeTruthy();
+    const removeHeading = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-subheader"),
+    ].find((h) => h.textContent?.trim() === "Remove from proxy group")!;
+    const removeTitles: string[] = [];
+    let removeItem: Element | undefined;
+    for (
+      let el = removeHeading.nextElementSibling;
+      el?.classList.contains("ps-8");
+      el = el.nextElementSibling
+    ) {
+      removeTitles.push(el.textContent?.trim() ?? "");
+      if (el.textContent?.trim() === "media") removeItem = el;
+    }
+    expect(removeTitles).toEqual(["media"]);
+    await removeItem!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(putOutboundConnections).toHaveBeenCalledWith({
+      outbound: "media",
+      touches: [{ id: 1, _type: "subscriptionServer", sub: 0 }],
+    });
   });
   test("the node menu adds the node to the group picked from its submenu", async () => {
     const card = wrapper.findAllComponents(NodeCard)[0];
@@ -205,7 +300,7 @@ describe("unified proxies page", () => {
       new MouseEvent("click", { bubbles: true }),
     );
     await flushPromises();
-    await listItem("PROXY").dispatchEvent(
+    await listItem("proxy").dispatchEvent(
       new MouseEvent("click", { bubbles: true }),
     );
     await flushPromises();
@@ -216,6 +311,69 @@ describe("unified proxies page", () => {
         { id: 1, _type: "server", sub: 0, outbound: "proxy" },
       ],
     });
+  });
+  test("mounts a long list a page at a time while select-all covers every listed node", async () => {
+    const response = fixture();
+    const feed = response.touch.subscriptions[0];
+    feed.servers = Array.from({ length: 150 }, (_, i) => ({
+      ...feed.servers[0],
+      id: i + 1,
+      name: `Node ${i}`,
+      address: `node-${i}.example:443`,
+    }));
+    // the sentinel's observer reports only when the test says it scrolled into view
+    let report: (visible: boolean) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private callback: IntersectionObserverCallback) {}
+        observe(el: Element) {
+          if (!el.classList.contains("proxies__more")) return;
+          report = (visible) =>
+            this.callback(
+              [{ isIntersecting: visible } as IntersectionObserverEntry],
+              this as unknown as IntersectionObserver,
+            );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    wrapper.unmount();
+    vi.mocked(getTouch).mockImplementation(async () =>
+      structuredClone(response),
+    );
+    wrapper = mountWithApp(ProxiesView);
+    await flushPromises();
+    const cards = () => wrapper.findAllComponents(NodeCard).length;
+    expect(cards()).toBe(60);
+    report(false);
+    await flushPromises();
+    expect(cards()).toBe(60);
+    const all = wrapper.get(".proxies__batch").getComponent(VCheckboxBtn);
+    await all.get("input").setValue(true);
+    expect(wrapper.get(".proxies__batch").text()).toContain("153 selected");
+    expect(all.props("indeterminate")).toBe(false);
+    report(true);
+    await flushPromises();
+    expect(cards()).toBe(120);
+    expect(
+      wrapper
+        .findAllComponents(NodeCard)
+        .every((card) => card.props("checked")),
+    ).toBe(true);
+    report(true);
+    await flushPromises();
+    expect(cards()).toBe(153);
+    expect(wrapper.find(".proxies__more").exists()).toBe(false);
+    await wrapper.get(".proxies__search input").setValue("node");
+    await flushPromises();
+    expect(cards()).toBe(60);
+    expect(wrapper.find(".proxies__more").exists()).toBe(true);
+  });
+  test("a short list mounts whole, with no sentinel", () => {
+    expect(wrapper.findAllComponents(NodeCard)).toHaveLength(4);
+    expect(wrapper.find(".proxies__more").exists()).toBe(false);
   });
   test("keeps a failed load distinct from empty results and retries", async () => {
     wrapper.unmount();
@@ -230,5 +388,135 @@ describe("unified proxies page", () => {
     await flushPromises();
     expect(wrapper.findAllComponents(NodeCard)).toHaveLength(4);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
+  test("desktop batch remove lists every selected group in app order and removes only the chosen group's selected members", async () => {
+    const cards = wrapper.findAllComponents(NodeCard);
+    await cards[0].getComponent(VCheckboxBtn).get("input").setValue(true);
+    await cards[1].getComponent(VCheckboxBtn).get("input").setValue(true);
+    await button("Remove from proxy group").trigger("click");
+    await flushPromises();
+    const titles = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-item-title"),
+    ].map((item) => item.textContent?.trim());
+    expect(titles).toEqual(["media", "other"]);
+    await listItem("media").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await flushPromises();
+    expect(putOutboundConnections).toHaveBeenCalledWith({
+      outbound: "media",
+      touches: [{ id: 1, _type: "subscriptionServer", sub: 0 }],
+    });
+  });
+  test("adding all-selected already-member nodes sends no PUT, adding to another group does", async () => {
+    const card = wrapper.findAllComponents(NodeCard)[0];
+    await card.getComponent(VCheckboxBtn).get("input").setValue(true);
+    await button("Add to proxy group").trigger("click");
+    await flushPromises();
+    await listItem("media").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await flushPromises();
+    expect(putOutboundConnections).not.toHaveBeenCalled();
+    await button("Add to proxy group").trigger("click");
+    await flushPromises();
+    await listItem("other").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await flushPromises();
+    const call = vi.mocked(putOutboundConnections).mock.calls.at(-1)![0];
+    expect(call.outbound).toBe("other");
+    expect(call.touches.map(whichKey)).toEqual(["server|2|", "server|1|"]);
+  });
+  test("phone batch menu lists the same add groups and filtered remove groups as desktop", async () => {
+    wrapper.unmount();
+    asPhone();
+    wrapper = mountWithApp(ProxiesView);
+    const store = useAppStore();
+    store.setOutbounds(["proxy", "media", "other"]);
+    store.outboundName = "media";
+    await flushPromises();
+    const cards = wrapper.findAllComponents(NodeCard);
+    await cards[0].getComponent(VCheckboxBtn).get("input").setValue(true);
+    await cards[1].getComponent(VCheckboxBtn).get("input").setValue(true);
+    await button("More actions").trigger("click");
+    await flushPromises();
+    const headings = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-subheader"),
+    ].map((h) => h.textContent?.trim());
+    expect(headings).toEqual(["Add to proxy group", "Remove from proxy group"]);
+    const addHeading = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-subheader"),
+    ].find((h) => h.textContent?.trim() === "Add to proxy group")!;
+    const addTitles: string[] = [];
+    for (
+      let el = addHeading.nextElementSibling;
+      el?.classList.contains("ps-8");
+      el = el.nextElementSibling
+    )
+      addTitles.push(el.textContent?.trim() ?? "");
+    expect(addTitles).toEqual(["proxy", "media", "other"]);
+    const removeHeading = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-subheader"),
+    ].find((h) => h.textContent?.trim() === "Remove from proxy group")!;
+    const removeItems: Element[] = [];
+    for (
+      let el = removeHeading.nextElementSibling;
+      el?.classList.contains("ps-8");
+      el = el.nextElementSibling
+    )
+      removeItems.push(el);
+    expect(removeItems.map((el) => el.textContent?.trim())).toEqual([
+      "media",
+      "other",
+    ]);
+    await removeItems[0].dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await flushPromises();
+    expect(putOutboundConnections).toHaveBeenCalledWith({
+      outbound: "media",
+      touches: [{ id: 1, _type: "subscriptionServer", sub: 0 }],
+    });
+  });
+  test("batch remove is disabled on desktop and absent on a phone when nothing is removable", async () => {
+    wrapper.unmount();
+    const response = fixture();
+    response.touch.connectedServer = [];
+    vi.mocked(getTouch).mockImplementation(async () =>
+      structuredClone(response),
+    );
+    wrapper = mountWithApp(ProxiesView);
+    const store = useAppStore();
+    store.setOutbounds(["proxy", "media", "other"]);
+    store.outboundName = "media";
+    await flushPromises();
+    await wrapper
+      .findAllComponents(NodeCard)[0]
+      .getComponent(VCheckboxBtn)
+      .get("input")
+      .setValue(true);
+    expect(
+      button("Remove from proxy group").attributes("disabled"),
+    ).toBeDefined();
+    wrapper.unmount();
+    asPhone();
+    wrapper = mountWithApp(ProxiesView);
+    const phoneStore = useAppStore();
+    phoneStore.setOutbounds(["proxy", "media", "other"]);
+    phoneStore.outboundName = "media";
+    await flushPromises();
+    await wrapper
+      .findAllComponents(NodeCard)[0]
+      .getComponent(VCheckboxBtn)
+      .get("input")
+      .setValue(true);
+    await button("More actions").trigger("click");
+    await flushPromises();
+    const headings = [
+      ...document.body.querySelectorAll<HTMLElement>(".v-list-subheader"),
+    ].map((h) => h.textContent?.trim());
+    expect(headings).toEqual(["Add to proxy group"]);
+    expect(putOutboundConnections).not.toHaveBeenCalled();
   });
 });

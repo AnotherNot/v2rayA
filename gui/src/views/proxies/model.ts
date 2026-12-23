@@ -10,7 +10,12 @@ import { errorText } from "@/api/errors";
 import { copyText } from "@/lib/clipboard";
 import { exportName, saveText } from "@/lib/download";
 import type { Touch, TouchSubscription, Which } from "@/api/types";
-import { useConfirm, useDialog, useNotify } from "@/composables";
+import {
+  useConfirm,
+  useDialog,
+  useNotify,
+  useSubscriptionBypass,
+} from "@/composables";
 import ImportDialog from "@/dialogs/Import.vue";
 import ServerDialog from "@/dialogs/Server/index.vue";
 import SharingDialog from "@/dialogs/Sharing.vue";
@@ -18,15 +23,18 @@ import SubscriptionDialog from "@/dialogs/Subscription.vue";
 import SubscriptionSettings from "@/dialogs/SubscriptionSettings.vue";
 import { useAppStore } from "@/stores/app";
 import {
+  compareLatency,
   filterRows,
+  latencyFailed,
   locate,
   rowKey,
   sameWhich,
   useNodes,
+  whichKey,
   whichOf,
   type Row,
 } from "../nodes/model";
-import { useSubscriptions } from "../subscriptions/model";
+import { subscriptionName, useSubscriptions } from "../subscriptions/model";
 
 export type NodeAction =
   | "test"
@@ -37,6 +45,8 @@ export type NodeAction =
   | "share"
   | "delete";
 export type SubscriptionAction = "update" | "edit" | "share" | "delete";
+/** the order of the listed nodes: as the backend lists them, or by latency */
+export type NodeSort = "none" | "asc" | "desc";
 
 export function groupMembers(
   touch: Touch,
@@ -56,11 +66,16 @@ export function useProxies() {
   const { t } = useI18n();
   const notify = useNotify();
   const confirm = useConfirm();
+  const subscriptionBypass = useSubscriptionBypass();
   const { open } = useDialog();
   const query = ref("");
-  const source = ref("all");
+  const source = ref(localStorage.getItem("proxiesSource") ?? "all");
   const view = ref(
     localStorage.getItem("proxiesView") === "list" ? "list" : "cards",
+  );
+  const savedSort = localStorage.getItem("proxiesSort");
+  const sort = ref<NodeSort>(
+    savedSort === "asc" || savedSort === "desc" ? savedSort : "none",
   );
   const loading = ref(true);
   const loadError = ref("");
@@ -75,16 +90,36 @@ export function useProxies() {
   const members = computed(() =>
     groupMembers(nodes.touch.value, store.connectedServer, store.outboundName),
   );
+  /** each member's groups in the app bar's order, built once: a page re-render then hands every row the array it had */
+  const groupLists = computed(() => {
+    const lists = new Map<string, string[]>();
+    for (const [key, groups] of nodes.membership.value)
+      lists.set(
+        key,
+        store.outbounds.filter((group) => groups.has(group)),
+      );
+    return lists;
+  });
+  const noGroups: string[] = [];
   const sources = computed(() => [
     { value: "all", title: t("proxies.sources.all") },
     { value: "local", title: t("proxies.sources.local") },
-    ...subscriptions.value.map((s) => ({
-      value: s.address,
-      title: s.remarks || s.host,
-    })),
+    ...subscriptions.value.map((s) => {
+      const title = subscriptionName(s);
+      return {
+        value: s.address,
+        title,
+        props: { subtitle: title !== s.host ? s.host : undefined },
+      };
+    }),
   ]);
-  const listed = computed(() =>
-    filterRows(
+  const sorts = computed(() => [
+    { value: "none", title: t("proxies.sorts.none") },
+    { value: "asc", title: t("proxies.sorts.asc") },
+    { value: "desc", title: t("proxies.sorts.desc") },
+  ]);
+  const listed = computed(() => {
+    const found = filterRows(
       rows.value.filter(
         (row) =>
           source.value === "all" ||
@@ -93,10 +128,18 @@ export function useProxies() {
             : subscriptions.value[row.sub ?? -1]?.address === source.value),
       ),
       query.value ?? "",
-    ),
+    );
+    if (sort.value === "none") return found;
+    const asc = sort.value === "asc";
+    return [...found].sort((a, b) => compareLatency(a, b, asc));
+  });
+  /** the listed nodes whose last latency test failed or timed out */
+  const failed = computed(() =>
+    listed.value.filter((row) => latencyFailed(row, t("latency.testing"))),
   );
+  const selectedSet = computed(() => new Set(selectedKeys.value));
   const selected = computed(() =>
-    listed.value.filter((row) => selectedKeys.value.includes(rowKey(row))),
+    listed.value.filter((row) => selectedSet.value.has(rowKey(row))),
   );
   const allSelected = computed(
     () =>
@@ -107,9 +150,19 @@ export function useProxies() {
       selected.value.length > 0 &&
       selected.value.every((r) => r._type === "server"),
   );
+  /** the groups at least one selected node is in, in the app bar's order */
+  const removableGroups = computed(() =>
+    selected.value.length
+      ? store.outbounds.filter((group) =>
+          selected.value.some((row) => nodes.inGroup(row, group)),
+        )
+      : noGroups,
+  );
   const preferred = computed(() => inUse(store.outboundName));
 
   watch(view, (value) => localStorage.setItem("proxiesView", value));
+  watch(source, (value) => localStorage.setItem("proxiesSource", value));
+  watch(sort, (value) => localStorage.setItem("proxiesSort", value));
   watch(listed, (value) => {
     const keys = new Set(value.map(rowKey));
     selectedKeys.value = selectedKeys.value.filter((key) => keys.has(key));
@@ -120,8 +173,11 @@ export function useProxies() {
       selectedKeys.value = [];
     },
   );
-  watch(sources, (value) => {
-    if (!value.some((s) => s.value === source.value)) source.value = "all";
+  // the subscriptions arrive with the first sync: a saved source is dropped
+  // only once they are known and it is not among them
+  watch([sources, nodes.ready], ([value, ready]) => {
+    if (ready && !value.some((s) => s.value === source.value))
+      source.value = "all";
   });
 
   function isMember(row: Row) {
@@ -129,7 +185,10 @@ export function useProxies() {
   }
   /** the groups the row belongs to, in the order the app bar lists them */
   function memberGroups(row: Row) {
-    return store.outbounds.filter((group) => nodes.inGroup(row, group));
+    return groupLists.value.get(whichKey(whichOf(row))) ?? noGroups;
+  }
+  function isSelected(row: Row) {
+    return selectedSet.value.has(rowKey(row));
   }
   function inUse(group: string): Row | null {
     const connected = store.connectedServer.filter(
@@ -155,10 +214,13 @@ export function useProxies() {
     const subscription = subscriptions.value[row.sub ?? -1];
     return row._type === "server"
       ? t("proxies.sources.local")
-      : subscription?.remarks || subscription?.host || "";
+      : subscriptionName(subscription);
   }
   function selectAll(value: boolean) {
     selectedKeys.value = value ? listed.value.map(rowKey) : [];
+  }
+  function selectFailed() {
+    selectedKeys.value = failed.value.map(rowKey);
   }
   function selectRow(row: Row, value: boolean) {
     const key = rowKey(row);
@@ -200,31 +262,34 @@ export function useProxies() {
       const touches: Which[] = store.connectedServer
         .filter((w) => (w.outbound ?? "proxy") === outbound)
         .map(({ id, _type, sub }) => ({ id, _type, sub }));
+      const chosen = selectedRows.map(whichOf);
+      const keys = new Set((add ? touches : chosen).map(whichKey));
       const next = add
         ? [...touches]
-        : touches.filter(
-            (w) => !selectedRows.some((row) => sameWhich(w, whichOf(row))),
-          );
+        : touches.filter((w) => !keys.has(whichKey(w)));
       if (add)
-        for (const row of selectedRows) {
-          const which = whichOf(row);
-          if (!next.some((w) => sameWhich(w, which))) next.push(which);
+        for (const which of chosen) {
+          const key = whichKey(which);
+          if (keys.has(key)) continue;
+          keys.add(key);
+          next.push(which);
         }
+      if (next.length === touches.length) return;
       nodes.apply(await putOutboundConnections({ outbound, touches: next }));
     });
   }
-  async function testRows(targets: Row[], http = false) {
+  async function testRows(targets: Row[]) {
     if (testing.value || !targets.length) return;
     testing.value = true;
     try {
-      await nodes.testAll(targets, http, t("latency.testing"));
+      await nodes.testAll(targets, t("latency.testing"));
     } catch (err) {
-      notify.warning(t("proxies.speedFailed", { message: errorText(err) }));
+      notify.warning(t("latency.failed", { message: errorText(err) }));
     } finally {
       testing.value = false;
     }
   }
-  const testListed = (http = false) => testRows(listed.value, http);
+  const testListed = () => testRows(listed.value);
   /** draft throughput probe: reports per node, persists nothing */
   async function speedRows(targets: Row[]) {
     if (testing.value || !targets.length) return;
@@ -239,7 +304,7 @@ export function useProxies() {
         notify.info(`${row?.name ?? ""}: ${w.speed ?? ""}`.trim());
       }
     } catch (err) {
-      notify.warning(t("latency.failed", { message: errorText(err) }));
+      notify.warning(t("proxies.speedFailed", { message: errorText(err) }));
     } finally {
       testing.value = false;
     }
@@ -348,7 +413,7 @@ export function useProxies() {
           {
             title: t("sharing.subscriptionTitle"),
             link,
-            name: subscription.remarks || subscription.host,
+            name: subscriptionName(subscription),
             type: subscription._type,
           },
           { width: 420 },
@@ -356,7 +421,9 @@ export function useProxies() {
         return;
       }
       if (action === "update") {
-        await subscriptionsModel.update(subscription);
+        const bypassProxy = await subscriptionBypass();
+        if (bypassProxy === null) return;
+        await subscriptionsModel.update(subscription, bypassProxy);
         notify.success(t("subscription.updated"));
       }
       if (
@@ -389,6 +456,8 @@ export function useProxies() {
     query,
     source,
     sources,
+    sort,
+    sorts,
     view,
     loading,
     loadError,
@@ -398,6 +467,7 @@ export function useProxies() {
     subscriptions,
     members,
     listed,
+    failed,
     selected,
     selectedKeys,
     allSelected,
@@ -405,9 +475,12 @@ export function useProxies() {
     preferred,
     isMember,
     memberGroups,
+    removableGroups,
+    isSelected,
     inUse,
     sourceName,
     selectAll,
+    selectFailed,
     selectRow,
     sync,
     setMembership,

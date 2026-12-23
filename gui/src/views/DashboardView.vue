@@ -13,7 +13,9 @@ import {
   mdiRoutes,
   mdiChartLine,
   mdiRss,
+  mdiHelpCircleOutline,
 } from "@mdi/js";
+import DocsLink from "@/components/DocsLink.vue";
 import OutboundMenu from "@/components/OutboundMenu.vue";
 import TrafficChart from "@/components/TrafficChart.vue";
 import { useTraffic } from "@/composables/useTraffic";
@@ -231,6 +233,31 @@ defineExpose({ sync });
           />
           <h2 class="md3-title-small">{{ t("dashboard.proxyGroup") }}</h2>
           <OutboundMenu variant="chip" @changed="sync" />
+          <v-tooltip max-width="360" open-on-click>
+            <template #activator="{ props: tip }">
+              <v-btn
+                v-bind="tip"
+                :icon="mdiHelpCircleOutline"
+                variant="text"
+                size="40"
+                color="on-surface-variant"
+                :aria-label="`${t('operations.helpManual')}: ${t('dashboard.proxyGroup')}`"
+                @click.stop
+                @keydown.stop
+              />
+            </template>
+            <template #default>
+              <i18n-t
+                keypath="dashboard.proxyGroupHelp"
+                tag="span"
+                scope="global"
+              >
+                <template #proxy><code>proxy</code></template>
+                <template #defaultRule><code>default: proxy</code></template>
+              </i18n-t>
+            </template>
+          </v-tooltip>
+          <DocsLink section="routing" />
         </div>
         <v-skeleton-loader
           v-if="loading"
@@ -550,7 +577,16 @@ defineExpose({ sync });
             class="px-0 py-2"
           >
             <p class="md3-title-small mb-1 dashboard-wrap" dir="auto">
-              {{ subscription.remarks || subscription.host }}
+              {{ subscription.name }}
+            </p>
+            <p
+              v-if="
+                subscription.host && subscription.name !== subscription.host
+              "
+              class="md3-body-small text-on-surface-variant mb-1 dashboard-wrap"
+              dir="ltr"
+            >
+              {{ subscription.host }}
             </p>
             <p
               class="md3-body-small text-on-surface-variant mb-2 dashboard-wrap"
@@ -578,7 +614,7 @@ defineExpose({ sync });
                     :icon="mdiDotsVertical"
                     size="40"
                     variant="text"
-                    :aria-label="`${t('common.menu')}: ${subscription.remarks || subscription.host}`"
+                    :aria-label="`${t('common.menu')}: ${subscription.name}`"
                     :loading="updating === subscription.id"
                     :disabled="subscriptionsBusy"
                   >

@@ -41,6 +41,35 @@ func ReadAssetBody(resp *http.Response) ([]byte, error) {
 	return b, nil
 }
 
+// writeAssetBody streams a download to a temporary file and replaces the
+// target only after the whole response is on disk.
+func writeAssetBody(resp *http.Response, to string) error {
+	if resp.ContentLength > maxAssetDownloadSize {
+		return fmt.Errorf("asset exceeds the 256 MiB download limit")
+	}
+	// Keep the previous file intact until the entire response is on disk.
+	f, err := os.CreateTemp(filepath.Dir(to), ".asset-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	n, err := io.Copy(f, io.LimitReader(resp.Body, maxAssetDownloadSize+1))
+	if err != nil {
+		return err
+	}
+	if n > maxAssetDownloadSize {
+		return fmt.Errorf("asset exceeds the 256 MiB download limit")
+	}
+	if err := f.Chmod(0644); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), to)
+}
+
 func GetV2rayLocationAssetOverride() string {
 	if assetDir := conf.GetEnvironmentConfig().V2rayAssetsDirectory; assetDir != "" {
 		return assetDir
@@ -56,16 +85,37 @@ func GetV2rayLocationAssetOverride() string {
 }
 
 // runtimeAssetDir is where the core's asset links go when nothing names a
-// directory: v2raya's subdirectory of the XDG runtime directory. A service
-// user has no session, so /run/user/<uid> does not exist and cannot be
-// created by it; then the configuration directory, which the process owns,
-// holds the links instead of the start failing on the lookup.
+// directory: v2raya's subdirectory of the XDG runtime directory.
 func runtimeAssetDir() string {
-	dir := filepath.Join(xdg.RuntimeDir, "v2raya")
-	if err := os.MkdirAll(dir, 0700); err == nil {
-		return dir
+	return runtimeAssetDirIn(xdg.RuntimeDir, conf.GetEnvironmentConfig().Config)
+}
+
+// runtimeAssetDirIn uses runtimeDir only when it already exists. The runtime
+// directory belongs to the login manager: a service user has no session, so
+// /run/user/<uid> is missing, and a service running as root must not create
+// it either, because creating /run/user with mode 0700 locks every other
+// user out of their XDG runtime directory. Without it, the configuration
+// directory, which the process owns, holds the links.
+func runtimeAssetDirIn(runtimeDir, fallback string) string {
+	if fi, err := os.Stat(runtimeDir); err != nil || !fi.IsDir() {
+		return fallback
 	}
-	return conf.GetEnvironmentConfig().Config
+	dir := filepath.Join(runtimeDir, "v2raya")
+	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return fallback
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return fallback
+	}
+	return dir
+}
+
+// IsAssetName reports whether name is a file the core can load from the asset
+// directory: a relative path that stays inside it. The core applies the same
+// rule with filepath.IsLocal before it opens an asset, so a name accepted here
+// is one it will find.
+func IsAssetName(name string) bool {
+	return name != "." && filepath.IsLocal(name)
 }
 
 func GetV2rayLocationAsset(filename string) (string, error) {
@@ -74,6 +124,11 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 	const envKey = "XRAY_LOCATION_ASSET"
 	const folder = "v2raya"
 
+	// The name reaches filepath.Join and the relinking step below; a name that
+	// can leave the directory would let that step unlink a file elsewhere.
+	if !IsAssetName(filename) {
+		return "", fmt.Errorf("asset name %q must stay inside the asset directory", filename)
+	}
 	location := os.Getenv(envKey)
 	// check if XRAY_LOCATION_ASSET is set
 	if location != "" {
@@ -110,18 +165,81 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 					return "", err
 				}
 			}
-			runtimepath := filepath.Join(runtimeAssetDir(), filename)
-			os.Remove(runtimepath)
-			err = os.Symlink(fullpath, runtimepath)
-			if err != nil {
-				return "", err
-			}
-			return fullpath, err
+			return linkAsset(fullpath, filepath.Join(runtimeAssetDir(), filename))
 		} else {
 			// fallback to the old behavior of using only config dir on windows
 			return filepath.Join(conf.GetEnvironmentConfig().Config, filename), nil
 		}
 	}
+}
+
+// LocateAsset returns an existing asset file without creating or replacing
+// anything, unlike GetV2rayLocationAsset, which links a file into the runtime
+// directory. Callers that only read an asset use this so a GET cannot leave
+// links behind.
+func LocateAsset(filename string) (string, error) {
+	if !IsAssetName(filename) {
+		return "", fmt.Errorf("asset name %q must stay inside the asset directory", filename)
+	}
+	var candidates []string
+	if location := os.Getenv("XRAY_LOCATION_ASSET"); location != "" {
+		candidates = append(candidates, filepath.Join(location, filename))
+		if runtime.GOOS != "windows" {
+			candidates = append(candidates,
+				filepath.Join("/usr/local/share", "v2raya", filename),
+				filepath.Join("/usr/share", "v2raya", filename),
+			)
+		}
+	} else if runtime.GOOS != "windows" {
+		if fullpath, err := xdg.SearchDataFile(filepath.Join("v2raya", filename)); err == nil {
+			candidates = append(candidates, fullpath)
+		}
+		candidates = append(candidates,
+			filepath.Join("/usr/local/share", "v2raya", filename),
+			filepath.Join("/usr/share", "v2raya", filename),
+		)
+	} else {
+		candidates = append(candidates, filepath.Join(conf.GetEnvironmentConfig().Config, filename))
+	}
+
+	var firstErr error
+	for _, candidate := range candidates {
+		fi, err := os.Stat(candidate)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if !fi.Mode().IsRegular() {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("asset %q is not a regular file", filename)
+			}
+			continue
+		}
+		return candidate, nil
+	}
+	if firstErr != nil {
+		return "", firstErr
+	}
+	return "", fmt.Errorf("asset %q not found: %w", filename, fs.ErrNotExist)
+}
+
+// linkAsset points link at source and returns the file to read. The asset
+// directory can be the configuration directory, where a regular file is one
+// the user put there: it is used as it is instead of being replaced.
+func linkAsset(source, link string) (string, error) {
+	if fi, err := os.Lstat(link); err == nil && fi.Mode().IsRegular() {
+		return link, nil
+	}
+	os.Remove(link)
+	if err := os.Symlink(source, link); err != nil {
+		return "", err
+	}
+	return source, nil
 }
 
 // BlocklistAsset is the geosite database the blocklist mode matches against.
@@ -310,14 +428,7 @@ func download(c *http.Client, url string, to string) (err error) {
 	}
 	defer resp.Body.Close()
 	status = resp.Status
-	b, err := ReadAssetBody(resp)
-	if err != nil {
-		return common.Coded("ASSET_DOWNLOAD_FAILED", err, map[string]interface{}{
-			"host":   host,
-			"status": status,
-		})
-	}
-	if err = os.WriteFile(to, b, 0644); err != nil {
+	if err = writeAssetBody(resp, to); err != nil {
 		return common.Coded("ASSET_DOWNLOAD_FAILED", err, map[string]interface{}{
 			"host":   host,
 			"status": status,

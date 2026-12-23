@@ -522,10 +522,18 @@ func InitDefaultOutbound() error {
 }
 
 func AddOutbound(outbound string) (err error) {
-	if outbound == "proxy" ||
-		outbound == "direct" ||
-		outbound == "block" {
-		return fmt.Errorf("%q is a reserved outbound name (proxy, direct, block); choose another", outbound)
+	if outbound, err = ValidateOutboundName(outbound); err != nil {
+		return err
+	}
+	for _, existing := range GetOutbounds() {
+		if existing == outbound {
+			// Re-posting an existing group is a no-op: writing the default
+			// setting here used to discard probe URL/interval/type/selected.
+			return nil
+		}
+		if strings.EqualFold(existing, outbound) {
+			return fmt.Errorf("outbound group %q already exists as %q; outbound names are case-insensitive", outbound, existing)
+		}
 	}
 	if err = db.SetAdd("outbounds", "names", outbound); err != nil {
 		return err
@@ -535,12 +543,10 @@ func AddOutbound(outbound string) (err error) {
 }
 
 func SetOutboundSetting(outbound string, setting OutboundSetting) (err error) {
-	// random spreads connections without probing, so its probe fields may
-	// stay empty; any probing type needs a parseable interval.
-	if setting.Type != Random {
-		if _, err := time.ParseDuration(setting.ProbeInterval); err != nil {
-			return err
-		}
+	// Every strategy now has an observatory observer, so all of them need a
+	// parseable probe interval.
+	if _, err := time.ParseDuration(setting.ProbeInterval); err != nil {
+		return err
 	}
 	return db.Set(fmt.Sprintf("outbound.%v", outbound), "setting", setting)
 }
@@ -550,7 +556,7 @@ func GetOutboundSetting(outbound string) (setting OutboundSetting) {
 	if err != nil {
 		return DefaultOutboundSetting()
 	}
-	return setting
+	return NormalizeOutboundSetting(setting)
 }
 
 func RemoveOutbound(outbound string) (err error) {
@@ -609,12 +615,23 @@ func HasAnyAccounts() bool {
 	return err == nil && len(accounts) > 0
 }
 
-func isAccountPasswordHash(passwordHash string) bool {
-	if len(passwordHash) == 32 {
-		_, err := hex.DecodeString(passwordHash)
-		return err == nil
+// IsLegacyAccountHash reports the unsalted MD5-derived hash older releases
+// stored. Sign-in no longer accepts it; the format stays recognised on purpose.
+// An upgraded installation must keep counting the account as existing: an
+// account reported as absent would reopen the first-run registration, and the
+// VMess UUID derived from the accounts would change. The owner resets it with
+// --reset-password.
+func IsLegacyAccountHash(passwordHash string) bool {
+	if len(passwordHash) != 32 {
+		return false
 	}
-	return strings.HasPrefix(passwordHash, "$2a$") ||
+	_, err := hex.DecodeString(passwordHash)
+	return err == nil
+}
+
+func isAccountPasswordHash(passwordHash string) bool {
+	return IsLegacyAccountHash(passwordHash) ||
+		strings.HasPrefix(passwordHash, "$2a$") ||
 		strings.HasPrefix(passwordHash, "$2b$") ||
 		strings.HasPrefix(passwordHash, "$2y$")
 }

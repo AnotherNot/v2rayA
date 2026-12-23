@@ -12,14 +12,18 @@ import {
   putSetting,
   putOutboundConnections,
   putOutboundSelection,
-  getPingLatency,
+  getNodeLatency,
   putSubscription,
 } from "@/api";
 import { watchConnected } from "@/api/connect";
 import type { TouchResponse, TouchServer } from "@/api/types";
 import { loadingState } from "@/composables/useLoading";
 import { closeAllNotices, noticeState } from "@/composables/useNotify";
-import { closeAllDialogs } from "@/composables/useDialog";
+import {
+  closeAllDialogs,
+  closeDialog,
+  dialogState,
+} from "@/composables/useDialog";
 import DialogHost from "@/components/hosts/DialogHost.vue";
 import GroupMembersDialog from "./GroupMembers.vue";
 import { useAppStore } from "@/stores/app";
@@ -36,7 +40,7 @@ vi.mock("@/api", async (original) => ({
   putSetting: vi.fn(),
   putOutboundSelection: vi.fn(),
   putOutboundConnections: vi.fn(),
-  getPingLatency: vi.fn(),
+  getNodeLatency: vi.fn(),
   putSubscription: vi.fn(),
 }));
 vi.mock("@/api/connect", () => ({
@@ -109,7 +113,7 @@ beforeEach(() => {
   vi.mocked(putOutboundConnections).mockResolvedValue(response());
   // the tile pings the members once on arrival; a test that wants a
   // result arranges it after the mount
-  vi.mocked(getPingLatency).mockResolvedValue({ whiches: [] });
+  vi.mocked(getNodeLatency).mockResolvedValue({ whiches: [] });
   vi.mocked(getTouch).mockResolvedValue(response());
   vi.mocked(getSetting).mockResolvedValue({
     setting: {
@@ -130,6 +134,20 @@ afterEach(() => {
 });
 
 describe("dashboard", () => {
+  test("shows the subscription name above its host and names the menu", async () => {
+    const data = response();
+    data.touch.subscriptions[0].profileTitle = "Provider title";
+    vi.mocked(getTouch).mockResolvedValue(data);
+    wrapper = mountWithApp(DashboardView);
+    await flushPromises();
+    const row = wrapper.get(".dashboard-subscriptions .v-list-item");
+    expect(row.get("p").text()).toBe("Provider title");
+    expect(row.get("p + p").text()).toBe("subscription.example");
+    expect(row.get("button").attributes("aria-label")).toContain(
+      "Provider title",
+    );
+  });
+
   test("shows the current group node, then starts and stops the core", async () => {
     wrapper = mountWithApp(DashboardView);
     await flushPromises();
@@ -249,13 +267,13 @@ describe("dashboard", () => {
     await flushPromises();
     const card = wrapper.get(".dashboard-connection");
     expect(card.text()).toContain("Proxy group");
-    expect(card.text()).toContain("PROXY");
+    expect(card.text()).toContain("proxy");
     await card
       .findAll("button")
-      .find((b) => b.text() === "PROXY")!
+      .find((b) => b.text() === "proxy")!
       .trigger("click");
     await flushPromises();
-    await listItem("WORK").dispatchEvent(
+    await listItem("work").dispatchEvent(
       new MouseEvent("click", { bubbles: true }),
     );
     await flushPromises();
@@ -306,7 +324,7 @@ describe("dashboard", () => {
     await flushPromises();
     expect(connection()).toContain("Standalone");
     // the latency tile tests every member, the node in use included
-    vi.mocked(getPingLatency).mockResolvedValueOnce({
+    vi.mocked(getNodeLatency).mockResolvedValueOnce({
       whiches: [{ _type: "server", id: 1, pingLatency: "17ms" }],
     });
     await wrapper
@@ -315,9 +333,10 @@ describe("dashboard", () => {
       .find((b) => b.text() === "Test latency")!
       .trigger("click");
     await flushPromises();
-    expect(getPingLatency).toHaveBeenLastCalledWith([
-      { _type: "server", id: 1 },
-    ]);
+    expect(getNodeLatency).toHaveBeenLastCalledWith(
+      [{ _type: "server", id: 1 }],
+      expect.any(AbortSignal),
+    );
     expect(connection()).toContain("17ms");
   });
 
@@ -414,6 +433,73 @@ describe("dashboard", () => {
       { _type: "subscription", id: 2 },
     ]);
     expect(noticeState.current?.text).toContain("Subscription unavailable");
+    expect(button("Update all").attributes("disabled")).toBeUndefined();
+  });
+
+  test("asks once and bypasses the proxy for every subscription in Update all", async () => {
+    const data = response();
+    data.touch.subscriptions.push({
+      ...data.touch.subscriptions[0],
+      id: 2,
+      host: "second.example",
+    });
+    vi.mocked(getTouch).mockResolvedValue(data);
+    vi.mocked(getSetting).mockResolvedValue({
+      setting: {
+        transparent: "close",
+        transparentType: "tproxy",
+        pacMode: "routingA",
+        logLevel: "info",
+        proxyModeWhenSubscribe: "proxy",
+      },
+      localBlocklistVersion: "",
+      localGeositeVersion: "",
+    });
+    vi.mocked(putSubscription).mockResolvedValue(data);
+    wrapper = mountWithApp(DashboardView);
+    await flushPromises();
+
+    await button("Update all").trigger("click");
+    await flushPromises();
+    expect(putSubscription).not.toHaveBeenCalled();
+    expect(dialogState.stack).toHaveLength(1);
+    expect(dialogState.stack[0].props).toMatchObject({
+      message:
+        "The core is stopped. Update all subscriptions without the proxy?",
+    });
+
+    closeDialog(dialogState.stack[0].id, true);
+    await flushPromises();
+
+    expect(vi.mocked(putSubscription).mock.calls).toEqual([
+      [{ _type: "subscription", id: 1 }, true],
+      [{ _type: "subscription", id: 2 }, true],
+    ]);
+    expect(dialogState.stack).toHaveLength(0);
+  });
+
+  test("reports a failed bypass check and does not start Update all", async () => {
+    vi.mocked(getSetting)
+      .mockResolvedValueOnce({
+        setting: {
+          transparent: "close",
+          transparentType: "tproxy",
+          pacMode: "routingA",
+          logLevel: "info",
+        },
+        localBlocklistVersion: "",
+        localGeositeVersion: "",
+      })
+      .mockRejectedValueOnce(new Error("settings unavailable"));
+    wrapper = mountWithApp(DashboardView);
+    await flushPromises();
+
+    await button("Update all").trigger("click");
+    await flushPromises();
+
+    expect(noticeState.current?.text).toContain("settings unavailable");
+    expect(putSubscription).not.toHaveBeenCalled();
+    expect(dialogState.stack).toHaveLength(0);
     expect(button("Update all").attributes("disabled")).toBeUndefined();
   });
 });

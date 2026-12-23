@@ -2,15 +2,26 @@
 // the proxies page: a prompt for the name, a confirmation before the
 // delete, the store's list refreshed from the backend's answer.
 import { useI18n } from "vue-i18n";
-import { deleteOutbound, getOutbounds, postOutbound } from "@/api";
+import { deleteOutbound, getOutbounds, getRoutingA, postOutbound } from "@/api";
 import { watchConnected } from "@/api/connect";
 import { errorText } from "@/api/errors";
+import {
+  isReservedOutboundName,
+  isValidOutboundName,
+  OUTBOUND_NAME_MAX_LENGTH,
+} from "@/lib/outboundName";
+import { outboundReferences } from "@/dialogs/settings/routingA/rules";
 import { useAppStore } from "@/stores/app";
 import { useConfirm } from "./useConfirm";
 import { usePrompt } from "./useConfirm";
 import { useNotify } from "./useNotify";
 
-export function useOutboundGroups() {
+export interface OutboundGroups {
+  add(): Promise<boolean>;
+  remove(outbound: string): Promise<boolean>;
+}
+
+export function useOutboundGroups(): OutboundGroups {
   const { t } = useI18n();
   const store = useAppStore();
   const notify = useNotify();
@@ -19,11 +30,25 @@ export function useOutboundGroups() {
 
   /** add asks for a name and creates the group; resolves true when one was created. */
   async function add(): Promise<boolean> {
-    const outbound = await prompt({
+    const validate = (value: string) => {
+      const name = value.trim();
+      if (!name) return t("outbound.nameRequired");
+      if (!isValidOutboundName(name)) return t("outbound.nameInvalid");
+      if (isReservedOutboundName(name)) return t("outbound.nameReserved");
+      if (
+        store.outbounds.some(
+          (outbound) => outbound.toLowerCase() === name.toLowerCase(),
+        )
+      )
+        return t("outbound.nameDuplicate");
+      return true;
+    };
+    const entered = await prompt({
       message: t("outbound.addMessage"),
-      input: { maxlength: 10 },
+      input: { maxlength: OUTBOUND_NAME_MAX_LENGTH, validate },
     });
-    if (outbound === null) return false;
+    if (entered === null) return false;
+    const outbound = entered.trim();
     const control = new AbortController();
     try {
       const res = await watchConnected(
@@ -45,6 +70,26 @@ export function useOutboundGroups() {
 
   /** remove confirms and deletes the group; resolves true when it was deleted. */
   async function remove(outbound: string): Promise<boolean> {
+    let usage: string[] = [];
+    try {
+      const res = await getRoutingA();
+      usage = outboundReferences(res.routingA)
+        .filter((reference) => reference.outbound === outbound)
+        .map((reference) => reference.text);
+    } catch {
+      // The backend still rejects deleting a group used by RoutingA, so an
+      // unreadable rules endpoint must not trap the group here.
+    }
+    if (usage.length) {
+      notify.warning(
+        t("outbound.deleteUsedInRoutingA", {
+          group: outbound,
+          rules: usage.join("; "),
+        }),
+        { timeout: 8000 },
+      );
+      return false;
+    }
     const ok = await confirm({
       message: t("outbound.deleteMessage", { outboundName: outbound }),
       confirmText: t("operations.delete"),

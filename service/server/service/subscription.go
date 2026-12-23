@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,12 +12,16 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	jsoniter "github.com/json-iterator/go"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/common/httpClient"
+	"github.com/v2rayA/v2rayA/common/netguard"
 	"github.com/v2rayA/v2rayA/common/redact"
 	"github.com/v2rayA/v2rayA/common/resolv"
+	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/ipforward"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
@@ -42,6 +47,10 @@ type SIP008 struct {
 		Remarks    string `json:"remarks"`
 		ID         string `json:"id"`
 	} `json:"servers"`
+}
+
+var directSubscriptionClient = func() *http.Client {
+	return httpClient.DirectSubscriptionClient(v2ray.IsTransparentOn(configure.GetSettingNotNil()))
 }
 
 const maxSubscriptionDocumentSize int64 = 32 << 20
@@ -186,11 +195,38 @@ func trapBOM(fileBytes []byte) []byte {
 	trimmedBytes := bytes.Trim(fileBytes, "\xef\xbb\xbf")
 	return trimmedBytes
 }
+
+type subscriptionMetadata struct {
+	info         string
+	profileTitle string
+}
+
+func parseProfileTitle(value string) string {
+	value = strings.TrimSpace(value)
+	if encoded, ok := strings.CutPrefix(value, "base64:"); ok {
+		decoded, err := common.Base64StdDecode(encoded)
+		if err != nil {
+			return ""
+		}
+		value = strings.TrimSpace(decoded)
+	}
+	if !utf8.ValidString(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+		return ""
+	}
+	return value
+}
+
 func ResolveSubscriptionWithClient(source string, client *http.Client) (infos []serverObj.ServerObj, status string, err error) {
+	nodes, meta, err := resolveSubscriptionWithContext(context.Background(), source, client)
+	return nodes, meta.info, err
+}
+
+func resolveSubscriptionWithContext(ctx context.Context, source string, client *http.Client) (infos []serverObj.ServerObj, meta subscriptionMetadata, err error) {
 	defer func() {
 		if err != nil {
 			var coded *common.CodedError
 			if !errors.As(err, &coded) {
+				err = redact.Error(err)
 				err = common.Coded("SUBSCRIPTION_FETCH_FAILED", err, map[string]interface{}{
 					"host":   subscriptionHost(source),
 					"detail": err.Error(),
@@ -199,36 +235,47 @@ func ResolveSubscriptionWithClient(source string, client *http.Client) (infos []
 		}
 	}()
 
+	if !httpURLPattern.MatchString(source) {
+		return nil, meta, fmt.Errorf("subscription URL must be an HTTP or HTTPS URL")
+	}
+	if u, err := url.Parse(source); err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) || u.Hostname() == "" {
+		return nil, meta, fmt.Errorf("subscription URL must be an HTTP or HTTPS URL with a host")
+	}
 	c := *client
 	if c.Timeout < 30*time.Second {
 		c.Timeout = 30 * time.Second
 	}
 
-	res, err := httpClient.HttpGetUsingSpecificClient(&c, source)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, meta, err
+	}
+	req.Header.Set("User-Agent", fmt.Sprintf("v2rayA/%s WebRequestHelper", conf.Version))
+	res, err := netguard.WrapClient(&c).Do(req)
+	if err != nil {
+		return nil, meta, redact.Error(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 400 {
-		return nil, "", fmt.Errorf("subscription server answered %s", res.Status)
+		return nil, meta, fmt.Errorf("subscription server answered %s", res.Status)
 	}
 	b, err := readSubscriptionBody(res)
 	if err != nil {
-		return nil, "", err
+		return nil, meta, err
 	}
 	// base64 decode. trapBOM due to https://github.com/v2rayA/v2rayA/issues/612
 	raw, err := common.Base64StdDecode(string(trapBOM(b)))
 	if err != nil {
 		raw, _ = common.Base64URLDecode(string(b))
 	}
-	infos, status, err = ResolveByLines(raw)
+	infos, status, err := ResolveByLines(raw)
 	if err != nil {
-		return nil, "", err
+		return nil, meta, err
 	}
 	if len(infos) == 0 {
 		// an update that replaced the list with nothing would drop every
 		// node; treat an unparseable or empty body as a failed fetch
-		return nil, "", common.Coded("SUBSCRIPTION_EMPTY", fmt.Errorf("no server found in the subscription response"), nil)
+		return nil, meta, common.Coded("SUBSCRIPTION_EMPTY", fmt.Errorf("no server found in the subscription response"), nil)
 	}
 	// The Subscription-Userinfo header is the standard form of the usage; a
 	// STATUS= line in the body is the provider's own prose for the same
@@ -237,7 +284,7 @@ func ResolveSubscriptionWithClient(source string, client *http.Client) (infos []
 	if sui.Known() {
 		status = sui.String()
 	}
-	return infos, status, nil
+	return infos, subscriptionMetadata{info: status, profileTitle: parseProfileTitle(res.Header.Get("Profile-Title"))}, nil
 }
 
 func ResolveByLines(raw string) (infos []serverObj.ServerObj, status string, err error) {
@@ -264,135 +311,115 @@ func getDataUsageStatus(bytesUsed, bytesRemaining uint64) (status string) {
 	return
 }
 
+// SubscriptionFetchOptions controls routing for one subscription download.
+type SubscriptionFetchOptions struct {
+	// BypassProxy uses a direct client without changing the saved download route.
+	// It is a one-request user consent: callers must only set it after the user
+	// confirmed a direct download (the GUI asks when the proxy route is
+	// unavailable), and the server does not verify that itself. The flag only
+	// selects the direct route the user could also choose in settings.
+	BypassProxy bool
+	// SubscriptionID is the 1-based subscription ID shown to the user, used for
+	// logging consented bypasses. It is 0 for manual imports, which have no ID yet.
+	SubscriptionID int
+	// Host is the subscription host for logging; the full address is never logged.
+	Host string
+}
+
 func UpdateSubscription(index int, disconnectIfNecessary bool) (err error) {
+	return UpdateSubscriptionWithOptions(index, disconnectIfNecessary, SubscriptionFetchOptions{})
+}
+
+// UpdateSubscriptionWithOptions updates a subscription with one-shot download options.
+func UpdateSubscriptionWithOptions(index int, disconnectIfNecessary bool, options SubscriptionFetchOptions) (err error) {
 	subscription := configure.GetSubscription(index)
 	if subscription == nil {
 		return common.Coded("SUBSCRIPTION_NOT_FOUND", fmt.Errorf("subscription #%d no longer exists; reload the page", index+1), map[string]interface{}{"id": index + 1})
 	}
 	addr := subscription.Address
-	c := httpClient.GetHttpClientAutomatically()
+	c, err := subscriptionHTTPClientWithOptions(SubscriptionFetchOptions{
+		BypassProxy:    options.BypassProxy,
+		SubscriptionID: index + 1,
+		Host:           subscriptionHost(addr),
+	})
+	if err != nil {
+		return err
+	}
 	resolv.CheckResolvConf()
-	subscriptionInfos, status, err := ResolveSubscriptionWithClient(addr, c)
+	subscriptionInfos, meta, err := resolveSubscriptionWithContext(context.Background(), addr, c)
 	if err != nil {
 		log.Warn("Subscription fetch failed: %v", err)
 		return fmt.Errorf("could not fetch subscription from %s: %w", subscriptionHost(addr), err)
 	}
-	infoServerRaws := make([]configure.ServerRaw, len(subscriptionInfos))
-	css := configure.GetConnectedServers()
-	cssAfter := css.Get()
-	// serverObj.ServerObj is a pointer(interface), and shouldn't be as a key
-	link2Raw := make(map[string]*configure.ServerRaw)
-	connectedVmessInfo2CssIndex := make(map[string][]int)
-	loc := configure.NewLocator()
-	for i, cs := range css.Get() {
-		if cs.TYPE == configure.SubscriptionServerType && cs.Sub == index {
-			if sRaw, err := loc.Locate(cs); err != nil {
-				return err
-			} else {
-				if sRaw.ServerObj == nil {
-					log.Warn("UpdateSubscription: skipping connected server with nil ServerObj (Sub=%d, ID=%d)", cs.Sub, cs.ID)
+	return storeSubscriptionUpdate(index, subscription, subscriptionInfos, meta, disconnectIfNecessary)
+}
+
+func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []serverObj.ServerObj, meta subscriptionMetadata, disconnect bool) error {
+	next := *old
+	next.Servers = make([]configure.ServerRaw, len(nodes))
+	for i, node := range nodes {
+		next.Servers[i].ServerObj = node
+	}
+	next.Status, next.Info = string(touch.NewUpdateStatus()), meta.info
+	next.ProfileTitle = meta.profileTitle
+	previous := configure.GetConnectedServers()
+	affected := false
+	updated := configure.NewNodeRefs(nil)
+	previousRefs := previous.Get()
+	// Count every old node that maps to a new one, not only connected refs:
+	// an exact match owned by any old account blocks a fallback claim from a
+	// different account on the same endpoint.
+	mappedIDs := make(map[int]int, len(old.Servers))
+	exactMatches := make(map[int]bool, len(old.Servers))
+	claims := map[int]int{}
+	for i := range old.Servers {
+		id := i + 1
+		mapped, exact := remapSubscriptionNodeDetailed(old.Servers[i].ServerObj, nodes)
+		mappedIDs[id], exactMatches[id] = mapped, exact
+		if mapped != 0 {
+			claims[mapped]++
+		}
+	}
+	retainedIDs := map[int]int{}
+	for _, ref := range previousRefs {
+		copy := *ref
+		if ref.TYPE == configure.SubscriptionServerType && ref.Sub == index {
+			if ref.ID <= 0 || ref.ID > len(old.Servers) {
+				return fmt.Errorf("invalid connected server reference")
+			}
+			raw := old.Servers[ref.ID-1]
+			copy.ID = mappedIDs[ref.ID]
+			if !exactMatches[ref.ID] && claims[copy.ID] > 1 {
+				copy.ID = 0
+			}
+			if copy.ID == 0 {
+				if disconnect {
+					affected = true
 					continue
 				}
-				link := sRaw.ServerObj.ExportToURL()
-				link2Raw[link] = sRaw
-				connectedVmessInfo2CssIndex[link] = append(connectedVmessInfo2CssIndex[link], i)
-			}
-		}
-	}
-	// Replace list with new one, and find one with the same server value as the current connection, set it as Connected; if none, disconnect
-	for i, info := range subscriptionInfos {
-		infoServerRaw := configure.ServerRaw{
-			ServerObj: info,
-		}
-		link := infoServerRaw.ServerObj.ExportToURL()
-		if cssIndexes, ok := connectedVmessInfo2CssIndex[link]; ok {
-			for _, cssIndex := range cssIndexes {
-				cssAfter[cssIndex].ID = i + 1
-			}
-			delete(connectedVmessInfo2CssIndex, link)
-		}
-		infoServerRaws[i] = infoServerRaw
-	}
-	// Fallback: subscription providers often rename nodes (traffic/expiry counters in
-	// names) while keeping the same endpoint. Remap remaining connected servers to new
-	// servers with the same protocol, hostname and port.
-	looseKey := func(obj serverObj.ServerObj) string {
-		return obj.GetProtocol() + "://" + net.JoinHostPort(obj.GetHostname(), strconv.Itoa(obj.GetPort()))
-	}
-	loose2Index := make(map[string]int)
-	for i, info := range subscriptionInfos {
-		k := looseKey(info)
-		if _, ok := loose2Index[k]; !ok {
-			loose2Index[k] = i
-		}
-	}
-	var connectedServerChanged bool
-	for link, cssIndexes := range connectedVmessInfo2CssIndex {
-		if i, ok := loose2Index[looseKey(link2Raw[link].ServerObj)]; ok {
-			for _, cssIndex := range cssIndexes {
-				cssAfter[cssIndex].ID = i + 1
-			}
-			connectedServerChanged = true
-			log.Info("UpdateSubscription: remapped connected server %v to %v by endpoint match",
-				link2Raw[link].ServerObj.GetName(), subscriptionInfos[i].GetName())
-			delete(connectedVmessInfo2CssIndex, link)
-		}
-	}
-	// Last fallback: some providers keep node names stable but rotate IPs, which
-	// defeats the endpoint match. Remap by name, but only when the name maps to
-	// exactly one server on each side to avoid connecting to a different node.
-	name2Index := make(map[string]int)
-	nameCount := make(map[string]int)
-	for i, info := range subscriptionInfos {
-		nameCount[info.GetName()]++
-		name2Index[info.GetName()] = i
-	}
-	oldNameCount := make(map[string]int)
-	for link := range connectedVmessInfo2CssIndex {
-		oldNameCount[link2Raw[link].ServerObj.GetName()]++
-	}
-	for link, cssIndexes := range connectedVmessInfo2CssIndex {
-		name := link2Raw[link].ServerObj.GetName()
-		if nameCount[name] != 1 || oldNameCount[name] != 1 {
-			continue
-		}
-		i := name2Index[name]
-		for _, cssIndex := range cssIndexes {
-			cssAfter[cssIndex].ID = i + 1
-		}
-		connectedServerChanged = true
-		log.Info("UpdateSubscription: remapped connected server %v (%v -> %v) by unique name match",
-			name, link2Raw[link].ServerObj.GetHostname(), subscriptionInfos[i].GetHostname())
-		delete(connectedVmessInfo2CssIndex, link)
-	}
-	for link, cssIndexes := range connectedVmessInfo2CssIndex {
-		for _, cssIndex := range cssIndexes {
-			if disconnectIfNecessary {
-				err = Disconnect(*css.Get()[cssIndex], false)
-				if err != nil {
-					return fmt.Errorf("could not disconnect the server that left the subscription: %w", err)
+				copy.ID = retainedIDs[ref.ID]
+				if copy.ID == 0 {
+					next.Servers = append(next.Servers, raw)
+					copy.ID = len(next.Servers)
+					retainedIDs[ref.ID] = copy.ID
 				}
-			} else {
-				// Append previously connected node
-				infoServerRaws = append(infoServerRaws, *link2Raw[link])
-				cssAfter[cssIndex].ID = len(infoServerRaws)
+			}
+			if copy.ID != ref.ID || next.Servers[copy.ID-1].ServerObj.ExportToURL() != raw.ServerObj.ExportToURL() {
+				affected = true
 			}
 		}
+		updated.Add(copy)
 	}
-	subscription = configure.GetSubscription(index)
-	if subscription == nil {
-		return common.Coded("SUBSCRIPTION_NOT_FOUND", fmt.Errorf("subscription #%d no longer exists; reload the page", index+1), map[string]interface{}{"id": index + 1})
+	if !affected {
+		return configure.SetSubscriptionAndConnects(index, &next, updated)
 	}
-	subscription.Servers = infoServerRaws
-	subscription.Status = string(touch.NewUpdateStatus())
-	subscription.Info = status
-	if err := configure.SetSubscriptionAndConnects(index, subscription, configure.NewNodeRefs(cssAfter)); err != nil {
+	if err := configure.SetSubscriptionAndConnects(index, &next, updated); err != nil {
 		return err
 	}
-	// A remapped connection may point at a server whose config differs from the old
-	// one; the running core keeps using the old config until it is regenerated.
-	if connectedServerChanged && v2ray.ProcessManager.Running() {
+	if v2ray.ProcessManager.Running() {
 		if err := v2ray.UpdateV2RayConfig(); err != nil {
+			_ = configure.SetSubscriptionAndConnects(index, old, previous)
+			_ = v2ray.UpdateV2RayConfig()
 			return subscriptionCoreApplyError(err)
 		}
 	}
@@ -403,29 +430,122 @@ func subscriptionCoreApplyError(err error) error {
 	return fmt.Errorf("subscription stored, but the core could not apply it: %w", err)
 }
 
-func ModifySubscriptionRemark(subscription touch.Subscription) (err error) {
-	raw := configure.GetSubscription(subscription.ID - 1)
-	if raw == nil {
-		return common.Coded("SUBSCRIPTION_NOT_FOUND", fmt.Errorf("subscription #%d does not exist; reload the page", subscription.ID), map[string]interface{}{"id": subscription.ID})
+// Prefer full identity; accept a renamed/rotated endpoint only when its match
+// is unambiguous. In particular, two accounts on one endpoint are not interchangeable.
+func remapSubscriptionNodeDetailed(old serverObj.ServerObj, nodes []serverObj.ServerObj) (int, bool) {
+	if old == nil {
+		return 0, false
 	}
-	raw.Remarks = subscription.Remarks
-	raw.Address = subscription.Address
-	raw.AutoSelect = subscription.AutoSelect
-	return configure.SetSubscription(subscription.ID-1, raw)
+	for i, node := range nodes {
+		if node.ExportToURL() == old.ExportToURL() {
+			return i + 1, true
+		}
+	}
+	for _, match := range []func(serverObj.ServerObj) bool{
+		func(n serverObj.ServerObj) bool {
+			return n.GetProtocol() == old.GetProtocol() && n.GetHostname() == old.GetHostname() && n.GetPort() == old.GetPort()
+		},
+		func(n serverObj.ServerObj) bool {
+			return old.GetName() != "" && n.GetName() == old.GetName() && n.GetProtocol() == old.GetProtocol()
+		},
+	} {
+		found := 0
+		for i, node := range nodes {
+			if match(node) {
+				if found != 0 {
+					found = -1
+					break
+				}
+				found = i + 1
+			}
+		}
+		if found > 0 {
+			return found, false
+		}
+	}
+	return 0, false
 }
 
-func SelectServersFromSubscription(index int, shouldDisconnect bool) (err error) {
-	var subscriptionServer configure.NodeRef
-	subscriptionServer.TYPE = "subscriptionServer"
-	subscriptionServer.Sub = index // Subscription IDs start with 0
-	subscriptionServer.Outbound = "proxy"
+func ModifySubscriptionRemark(subscription touch.Subscription) error {
+	raw := configure.GetSubscription(subscription.ID - 1)
+	if raw == nil {
+		return common.Coded("SUBSCRIPTION_NOT_FOUND", fmt.Errorf("subscription #%d does not exist", subscription.ID), map[string]interface{}{"id": subscription.ID})
+	}
+	previous := *raw
+	// Old clients omit the field, so empty means "keep the stored value".
+	if subscription.NodeDns != "" && subscription.NodeDns != raw.NodeDns {
+		nodeDns, err := v2ray.NormalizeNodeDNS(subscription.NodeDns, configure.GetSettingNotNil())
+		if err != nil {
+			return err
+		}
+		raw.NodeDns = nodeDns
+	}
+	mode := raw.UpdateMode
+	if subscription.UpdateMode != nil {
+		mode = *subscription.UpdateMode
+	}
+	regular, failure := raw.UpdateIntervalMinutes, raw.FailureIntervalMinutes
+	if subscription.UpdateIntervalMinutes != nil {
+		regular = *subscription.UpdateIntervalMinutes
+	}
+	if subscription.FailureIntervalMinutes != nil {
+		failure = *subscription.FailureIntervalMinutes
+	}
+	if failure == 0 && mode != configure.SubscriptionUpdateIntervalFailsafe {
+		failure = 1
+	}
+	switch mode {
+	case configure.SubscriptionUpdateDisabled, configure.SubscriptionUpdateOnStart:
+	case configure.SubscriptionUpdateAtInterval:
+		if (subscription.UpdateMode != nil && subscription.UpdateIntervalMinutes == nil) || regular < 1 || regular > 525600 {
+			return fmt.Errorf("update interval must be 1–525600 minutes")
+		}
+	case configure.SubscriptionUpdateIntervalFailsafe:
+		if (subscription.UpdateMode != nil && (subscription.UpdateIntervalMinutes == nil || subscription.FailureIntervalMinutes == nil)) || regular < 1 || regular > 525600 || failure < 1 || failure > 525600 {
+			return fmt.Errorf("regular and failure intervals must be 1–525600 minutes")
+		}
+	default:
+		return fmt.Errorf("unknown subscription update mode %q", mode)
+	}
+	if raw.Address != subscription.Address {
+		raw.ProfileTitle = ""
+	}
+	raw.Remarks, raw.Address = subscription.Remarks, subscription.Address
+	raw.AutoSelect = subscription.AutoSelect
+	raw.UpdateMode, raw.UpdateIntervalMinutes, raw.FailureIntervalMinutes = mode, regular, failure
+	if subscription.AllowDirectRecovery != nil {
+		raw.AllowDirectRecovery = *subscription.AllowDirectRecovery
+	}
+	if raw.NodeDns == previous.NodeDns {
+		return configure.SetSubscription(subscription.ID-1, raw)
+	}
+	return ApplyCoreConfig(func() func() error {
+		return func() error { return configure.SetSubscription(subscription.ID-1, &previous) }
+	}, func() error { return configure.SetSubscription(subscription.ID-1, raw) })
+}
+
+func subscriptionHTTPClient() (*http.Client, error) {
+	// Do not use the automatic client: it silently selects a direct route
+	// when the main core is stopped or transparent proxying is enabled.
+	switch configure.GetSettingNotNil().ProxyModeWhenSubscribe {
+	case configure.ProxyModeProxy:
+		return httpClient.GetHttpClientWithv2rayAProxy()
+	case configure.ProxyModePac:
+		return httpClient.GetHttpClientWithv2rayAPac()
+	default:
+		return directSubscriptionClient(), nil
+	}
+}
+
+func SelectServersFromSubscription(index int, shouldDisconnect bool) error {
+	const outbound = "proxy"
 	if shouldDisconnect {
-		connections := configure.GetConnectedServersByOutbound(subscriptionServer.Outbound)
+		connections := configure.GetConnectedServersByOutbound(outbound)
 		if connections == nil {
 			return nil
 		}
 		remaining := make([]configure.NodeRef, 0, connections.Len())
-		var found bool
+		found := false
 		for _, connected := range connections.Get() {
 			if connected.TYPE == configure.SubscriptionServerType && connected.Sub == index {
 				found = true
@@ -436,16 +556,18 @@ func SelectServersFromSubscription(index int, shouldDisconnect bool) (err error)
 		if !found {
 			return nil
 		}
-		return ReplaceOutboundConnections(subscriptionServer.Outbound, remaining)
+		// Automation clears the auto-selected subscription before storing an
+		// update and repopulates the group immediately afterwards. Allow that
+		// internal refresh to pass even when active routing names the proxy
+		// group; the normal ReplaceOutboundConnections caller keeps the guards.
+		return replaceOutboundConnections(outbound, remaining, false)
 	}
 
-	// One replacement for the whole subscription: connecting the members one
-	// by one restarted the core once per node.
 	sub := configure.GetSubscription(index)
 	if sub == nil {
 		return common.Coded("SUBSCRIPTION_NOT_FOUND", fmt.Errorf("subscription #%d no longer exists", index+1), map[string]interface{}{"id": index + 1})
 	}
-	backup := configure.GetConnectedServersByOutbound(subscriptionServer.Outbound)
+	backup := configure.GetConnectedServersByOutbound(outbound)
 	var existing []*configure.NodeRef
 	if backup != nil {
 		existing = backup.Get()
@@ -454,27 +576,23 @@ func SelectServersFromSubscription(index int, shouldDisconnect bool) (err error)
 	if len(members) == len(existing) {
 		return nil
 	}
-	// What Connect did once per node: the asset check and the ip forward
-	// reconciliation, then the store, then the core.
 	if err := checkSupport(nil); err != nil {
 		return err
 	}
 	if setting := GetSetting(); setting.IpForward != ipforward.IsIpForwardOn() {
-		if e := ipforward.WriteIpForward(setting.IpForward); e != nil {
-			log.Warn("[AutoSelect] %v", e)
+		if err := ipforward.WriteIpForward(setting.IpForward); err != nil {
+			log.Warn("[AutoSelect] %v", err)
 		}
 	}
-	if err := ReplaceOutboundConnections(subscriptionServer.Outbound, members); err != nil {
+	if err := ReplaceOutboundConnections(outbound, members); err != nil {
 		return err
 	}
-	// Connect started the core for a selection made while it was stopped,
-	// and dropped the selection when that failed.
 	if !v2ray.ProcessManager.Running() {
 		if err := v2ray.UpdateV2RayConfig(); err != nil {
 			if backup != nil && backup.Len() > 0 {
 				_ = configure.OverwriteConnects(backup)
 			} else {
-				_ = configure.ClearConnects(subscriptionServer.Outbound)
+				_ = configure.ClearConnects(outbound)
 			}
 			return err
 		}
@@ -482,8 +600,6 @@ func SelectServersFromSubscription(index int, shouldDisconnect bool) (err error)
 	return nil
 }
 
-// autoSelectMembers appends every supported node of the subscription to the
-// members already in the proxy group.
 func autoSelectMembers(index int, sub *configure.SubscriptionRaw, existing []*configure.NodeRef) []configure.NodeRef {
 	members := make([]configure.NodeRef, 0, len(existing)+len(sub.Servers))
 	for _, connected := range existing {
@@ -491,45 +607,24 @@ func autoSelectMembers(index int, sub *configure.SubscriptionRaw, existing []*co
 	}
 	for i, server := range sub.Servers {
 		if server.ServerObj == nil {
-			log.Warn("[AutoSelect] Skipping server %d in subscription %d: nil ServerObj", i+1, index)
 			continue
 		}
-		serverName := server.ServerObj.GetName()
-		// Workaround for partial SS support in v2fly and xray
 		if supported, _ := isSupportedObj(server.ServerObj); !supported {
-			log.Info("[AutoSelect] Skipping unsupported server %v", serverName)
 			continue
 		}
 		members = append(members, configure.NodeRef{TYPE: configure.SubscriptionServerType, ID: i + 1, Sub: index, Outbound: "proxy"})
-		log.Info("[AutoSelect] Automatically selected server: %v", serverName)
 	}
 	return members
 }
 
-func AutoSelectServersFromSubscriptions(shouldDisconnect bool) (err error) {
-	for i := 0; i < configure.GetLenSubscriptions(); i++ {
-		subscription := configure.GetSubscription(i)
-		if subscription == nil {
-			log.Warn("[AutoSelect] Failed to read subscription at index %d, skipping", i)
-			continue
+func subscriptionHTTPClientWithOptions(options SubscriptionFetchOptions) (*http.Client, error) {
+	if options.BypassProxy {
+		if options.SubscriptionID > 0 {
+			log.Info("[Subscriptions] Consented direct download for subscription %d from %s", options.SubscriptionID, options.Host)
+		} else {
+			log.Info("[Subscriptions] Consented direct download for manual import from %s", options.Host)
 		}
-		if subscription.AutoSelect {
-			if shouldDisconnect {
-				log.Info("[AutoSelect] Automatically disconnecting servers from subscription: %v", redact.URL(subscription.Address))
-				err := SelectServersFromSubscription(i, true)
-				if err != nil {
-					log.Error("[AutoSelect] Failed to disconnect servers from subscription: %v", redact.URL(subscription.Address))
-					return err
-				}
-			} else {
-				log.Info("[AutoSelect] Automatically selecting servers from subscription: %v", redact.URL(subscription.Address))
-				err := SelectServersFromSubscription(i, false)
-				if err != nil {
-					log.Error("[AutoSelect] Failed to select servers from subscription: %v", redact.URL(subscription.Address))
-					return err
-				}
-			}
-		}
+		return directSubscriptionClient(), nil
 	}
-	return nil
+	return subscriptionHTTPClient()
 }

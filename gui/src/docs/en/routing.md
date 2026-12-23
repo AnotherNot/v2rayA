@@ -4,7 +4,7 @@ RoutingA is the rule language of v2rayA. **Settings → RoutingA** opens the edi
 
 ## Syntax
 
-One rule per line: conditions, joined with `&&`, then `->` and an outbound. Rules match from top to bottom and the first match wins; `default:` names the outbound for everything unmatched. A line starting with `#` is a comment. v2rayA puts a few rules of its own in front: the proxy servers' addresses and Apple's push service go direct, and an `inboundTag(...)` condition replaces the rule's usual inbound scope.
+One rule per line: conditions, joined with `&&`, then `->` and an outbound. Rules match from top to bottom and the first match wins, while entries inside one condition are OR-ed: `domain(full: a.com, domain: b.org)` matches either host. `default:` names the outbound for everything unmatched; v2rayA always places it last as the catch-all, wherever the line appears in the text. Without a `default:` line, unmatched traffic goes to the first proxy group (normally `proxy`). A line starting with `#` is a comment. v2rayA puts a few rules of its own in front: the proxy servers' addresses and Apple's push service go direct, and an `inboundTag(...)` condition replaces the rule's usual inbound scope.
 
 ```
 default: proxy
@@ -13,9 +13,11 @@ domain(geosite:cn) -> direct
 ip(geoip:private, geoip:cn) -> direct
 ```
 
+Domain matching compares the hostname: `domain:` matches the domain and its subdomains, `full:` matches one exact host, `contains:` and a bare value match a literal substring anywhere in the hostname, and `regexp:` uses Go's RE2 syntax with a partial (unanchored) match — anchor it as `(^|\.)example\.com$` to match a domain and its subdomains; `.*\.example\.net` does not match the apex `example.net`.
+
 | Condition         | Matches                                                                                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `domain(...)`     | `domain:` the domain and its subdomains, `full:` exact, `regexp:`, `geosite:<category>`, `ext:"file.dat:tag"`; a bare value such as `example.com` matches as a substring |
+| `domain(...)`     | `domain:` the domain and its subdomains, `full:` the exact host, `contains:` or a bare value a literal substring, `regexp:` a Go RE2 pattern, `geosite:<category>`, `ext:"file.dat:tag"`; several entries are OR |
 | `ip(...)`         | an address, a CIDR (quote IPv6: `ip("2001:db8::/32")`), `geoip:<code>`, `ext:"file.dat:tag"`                                                                             |
 | `port(...)`       | destination ports and ranges, `port(80, 443, 1000-2000)`                                                                                                                 |
 | `sourcePort(...)` | source ports                                                                                                                                                             |
@@ -26,7 +28,7 @@ ip(geoip:private, geoip:cn) -> direct
 
 ## Outbounds
 
-`proxy`, `direct` and `block` are built in. Every other proxy group is an outbound under its own name once it has a connected member; the rules fail to apply otherwise. A SOCKS or HTTP server outside v2rayA is declared once and used like a group (an `ext:` file goes into the rule-data directory):
+`proxy`, `direct` and `block` are built in. Every other proxy group is an outbound under its own name once it has a connected member; the rules fail to apply otherwise. Group names are case-sensitive and shown exactly as stored; the RoutingA form lists every group, but a group with no connected servers or a legacy name that does not follow the name rule cannot be selected, and saving rules that reference such a group or a missing outbound is refused. A group referenced by `default:` or a rule cannot be deleted. A SOCKS or HTTP server outside v2rayA is declared once and used like a group (an `ext:` file goes into the rule-data directory):
 
 ```
 outbound: office = socks(address: 192.168.1.10, port: 1080)
@@ -36,11 +38,23 @@ domain(domain: corp.example) -> office
 
 ## Categories
 
-`geosite:` categories come from the v2fly [domain-list-community](https://github.com/v2fly/domain-list-community) and `geoip:` codes from [v2fly/geoip](https://github.com/v2fly/geoip); v2rayA downloads whichever file is missing on first start, a package may ship its own build. Frequently used: `geosite:cn`, `geosite:geolocation-!cn`, `geosite:private`, `geosite:category-ads-all`, `geosite:greatfire`, `geosite:netflix`, `geosite:youtube`, `geosite:telegram`, `geosite:openai`; `geoip:cn`, `geoip:private` and the country codes. An attribute narrows a category: `geosite:apple@cn`, `geosite:category-games@cn`.
+`geosite:` categories come from the v2fly [domain-list-community](https://github.com/v2fly/domain-list-community) and `geoip:` codes from [v2fly/geoip](https://github.com/v2fly/geoip); v2rayA downloads whichever file is missing on first start, a package may ship its own build. Frequently used: `geosite:cn`, `geosite:geolocation-!cn`, `geosite:category-ai-!cn`, `geosite:private`, `geosite:category-ads-all`, `geosite:greatfire`, `geosite:netflix`, `geosite:youtube`, `geosite:telegram`, `geosite:openai`; `geoip:cn`, `geoip:private` and the country codes. The `!` in names such as `geosite:geolocation-!cn` and `geosite:category-ai-!cn` is part of the category name, not negation. An attribute narrows a category: `geosite:apple@cn`, `geosite:category-games@cn`.
 
 Names that exist only in Loyalsoldier's builds (`gfw`, `apple-cn`, `google-cn`, `geoip:telegram`) are not in these files; the core refuses them with `illegal domain rule` or `illegal ip rule`. **Update blocklist data** downloads that build (from `v2rayA/dist-v2ray-rules-dat`) as `LoyalsoldierSite.dat`, and rules can then use it as `domain(ext:"LoyalsoldierSite.dat:gfw")`.
 
 Check a tag against the files on this machine before borrowing it from someone else's list: `geosite:category-ru` and `geoip:ru` exist in the standard builds, but bare `geosite:ru`, `geosite:ru-blocked` and `geoip:ru-blocked` do not — they live only in custom geo builds, as do single-service names like `geosite:gosuslugi` (covered by `geosite:category-gov-ru`). Saving rules with an unknown tag is refused with the tag named, and so is importing a set that carries one.
+
+## Category picker
+
+The editor includes a category picker that browses the geo files on this machine and writes the `geosite:`, `geoip:` or `ext:` expression for you. In the form mode, the button on a `domain(...)` condition lists site categories (`geosite.dat`, `LoyalsoldierSite.dat`) and appends the chosen expression to that condition's arguments; on an `ip(...)` condition it lists IP categories (`geoip.dat`) and does the same. In the text mode, the **Geo categories** button in the header opens the same picker with Site/IP tabs and inserts the expression at the cursor.
+
+The file selector offers a fixed set of files: `geosite.dat` and `LoyalsoldierSite.dat` for domains, and `geoip.dat` for IP addresses. Categories from `LoyalsoldierSite.dat` are inserted as `ext:"LoyalsoldierSite.dat:gfw"` (with attributes, `ext:"LoyalsoldierSite.dat:apple@cn"`), because those names are not in `geosite.dat`.
+
+Category names can be searched, and site files can also be searched by domain text (at least two characters; results are grouped by domain and name the categories that contain it, and clicking a category previews it). Categories, entries and domain results are loaded page by page with **Load more**. The preview shows an entry's type where the file records one (substring, domain, full domain or regex) and the attributes present on a category. Clicking one or more attributes narrows the preview to entries that carry all of them (AND): `geosite:google@cn` requires `cn`, and `geosite:google@cn@ads` requires both. Attribute keys are lower-case and separated with `@`. A `!` in a geosite name such as `geolocation-!cn` or `category-ai-!cn` is a literal part of the category name; in a `geoip:` code a leading `!` is the core's reverse-match prefix and is not part of the name.
+
+The picker only reads the files in the asset directory; it does not download or replace them. A running core keeps the copy it loaded at startup, so after changing a file, restart the core (saving rules reloads a running core) before expecting the rules and the core to agree. A missing or unreadable file is shown with its error and its search stays disabled. **Update blocklist data** remains the download path for `LoyalsoldierSite.dat`.
+
+Current limits: only `geosite.dat`, `LoyalsoldierSite.dat` and `geoip.dat` are offered in the picker (other files must be written as `ext:` rules by hand); the picker does not look up which CIDR contains an address; and saving rules validates file and tag names, not attribute keys, so a hand-typed attribute the file does not carry saves but matches no entry.
 
 ## The editor
 
@@ -49,6 +63,8 @@ The list mode edits each rule with a form; the text mode shows line numbers, col
 The Russia template sends `geosite:category-ru` directly, except for its listed proxy-first domains; everything else uses the proxy. It is a bundled snapshot of [routinga-russia](https://github.com/wywywywycloud/routinga-russia), not a live-updating list, and requires a `geosite.dat` containing `category-ru`.
 
 Russian IP addresses (`geoip:ru`) and private hostnames and IP addresses (`geosite:private`, `geoip:private`) also go directly; the proxy exceptions take precedence.
+
+The Iran template sends private hostnames and IP addresses (`geosite:private`, `geoip:private`), Iranian domains (`geosite:category-ir`) and Iranian IP addresses (`geoip:ir`) directly; everything else uses the proxy. It requires a `geosite.dat` containing `category-ir`.
 
 Saving reloads a running core with the new rules; when the core rejects them, v2rayA puts the previous rules back and shows the core's error, which names the offending text. A stopped core takes the rules on its next start.
 

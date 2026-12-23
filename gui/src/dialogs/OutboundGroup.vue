@@ -58,9 +58,7 @@ async function save() {
     <v-card-item class="px-6 pt-6 pb-2">
       <v-card-title class="md3-headline-small pa-0">
         {{ t("common.proxyGroups") }}
-        <span class="text-on-surface-variant ms-2">{{
-          outbound.toUpperCase()
-        }}</span>
+        <span class="text-on-surface-variant ms-2">{{ outbound }}</span>
       </v-card-title>
     </v-card-item>
     <v-card-text class="px-6">
@@ -68,24 +66,22 @@ async function save() {
         <v-text-field
           v-model="setting.probeURL"
           :label="t('outbound.probeUrl')"
-          :rules="setting.type === 'random' ? [] : [required]"
-          :hint="
-            setting.type === 'random' ? t('outbound.probeUnused') : undefined
-          "
-          persistent-hint
+          :rules="[required]"
           dir="ltr"
         />
         <v-text-field
           v-model="setting.probeInterval"
           :label="t('outbound.probeInterval')"
-          :rules="setting.type === 'random' ? [] : [required]"
+          :rules="[required]"
           dir="ltr"
         />
         <v-select
           v-model="setting.type"
           :items="[
             { value: 'leastping', title: t('setting.options.leastPing') },
-            { value: 'random', title: t('setting.options.random') },
+            { value: 'leastload', title: t('outbound.strategies.leastLoad') },
+            { value: 'roundrobin', title: t('outbound.strategies.roundRobin') },
+            { value: 'random', title: t('outbound.strategies.random') },
           ]"
           :label="t('outbound.type')"
         />
