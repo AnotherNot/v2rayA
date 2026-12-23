@@ -5,6 +5,7 @@
 // caller (or the app's error handler) turns into a notice.
 import axios, {
   AxiosError,
+  AxiosHeaders,
   type AxiosRequestConfig,
   type AxiosResponse,
 } from "axios";
@@ -115,11 +116,12 @@ client.interceptors.request.use((config) => {
   // probes a user-typed URL with /api/version and that must go bare.
   const token = localStorage.getItem("token");
   if (token !== null && url.startsWith(apiRoot())) {
-    // Mutate the interceptor's header object: spreading it also copies the
-    // per-method header groups, which the request header type rejects.
-    const headers = config.headers ?? (config.headers = {});
-    headers.Authorization = token;
-    headers["X-V2raya-Request-Id"] = nanoid();
+    // AxiosHeaders carries the per-method header groups correctly; a plain
+    // object spread would drop them and fails the request header type.
+    const headers = AxiosHeaders.from(config.headers);
+    headers.set("Authorization", token);
+    headers.set("X-V2raya-Request-Id", nanoid());
+    config.headers = headers;
   }
   // Every request gets the session's controller, so a reset aborts it; a
   // caller's own signal (the connect watcher) is joined to it.
@@ -225,10 +227,12 @@ client.interceptors.response.use(
           if (await refreshPromise) {
             return client.request({
               ...config,
-              headers: {
-                ...(config.headers as Record<string, string>),
-                Authorization: localStorage.getItem("token") ?? "",
-              },
+              headers: AxiosHeaders.from(
+                config.headers as AxiosHeaders | undefined,
+              ).set(
+                "Authorization",
+                localStorage.getItem("token") ?? "",
+              ),
             });
           }
         }

@@ -90,6 +90,17 @@ describe("the client sends what the old components sent", () => {
     expect(sent[1].headers["X-V2raya-Request-Id"]).toBeUndefined();
   });
 
+  test("token injection keeps caller and default headers", async () => {
+    await call({
+      url: "touch",
+      method: "get",
+      headers: { "X-Custom": "keep" },
+    });
+    expect(sent[0].headers.Authorization).toBe("tok-1");
+    expect(sent[0].headers["X-Custom"]).toBe("keep");
+    expect(String(sent[0].headers.Accept)).toContain("application/json");
+  });
+
   test("object query parameters go as JSON text", async () => {
     await call({
       url: "sharingAddress",
@@ -217,11 +228,12 @@ describe("the client sends what the old components sent", () => {
     const clientAdapter = client.defaults.adapter;
     const axiosAdapter = axios.defaults.adapter;
     const authHeaders: string[] = [];
+    const customHeaders: unknown[] = [];
     client.defaults.adapter = async (config) => {
-      const auth = String(
-        (config.headers as Record<string, unknown>)?.Authorization ?? "",
-      );
+      const headers = config.headers as Record<string, unknown>;
+      const auth = String(headers?.Authorization ?? "");
       authHeaders.push(auth);
+      customHeaders.push(headers?.["X-Custom"]);
       if (auth === "new") {
         return {
           status: 200,
@@ -254,9 +266,14 @@ describe("the client sends what the old components sent", () => {
     });
     try {
       expect(
-        await call<{ ok: boolean }>({ url: "touch", method: "get" }),
+        await call<{ ok: boolean }>({
+          url: "touch",
+          method: "get",
+          headers: { "X-Custom": "keep" },
+        }),
       ).toEqual({ ok: true });
       expect(authHeaders).toEqual(["old", "new"]);
+      expect(customHeaders).toEqual(["keep", "keep"]);
       expect(localStorage.getItem("token")).toBe("new");
       expect(localStorage.getItem("refreshToken")).toBe("refresh-2");
     } finally {
