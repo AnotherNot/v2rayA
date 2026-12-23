@@ -412,6 +412,8 @@ export default {
     rule: "Правило {n}",
     resetDefault: "Восстановить значения по умолчанию",
     errNoRules: "Хотя бы в одном правиле должен быть указан DNS-сервер",
+    geoUnsupported:
+      "В правила DNS можно добавить только категории geosite из geosite.dat.",
   },
   configureServer: {
     required: "Обязательно",

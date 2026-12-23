@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { mdiDeleteOutline, mdiPlus } from "@mdi/js";
+import { mdiDeleteOutline, mdiPlus, mdiTagSearchOutline } from "@mdi/js";
 import { getDnsRules, getOutbounds, getSetting } from "@/api";
 import { deleteDnsSource, getDnsSource, putDnsSource } from "@/api";
 import type {
@@ -12,7 +12,9 @@ import type {
 } from "@/api/types";
 import { errorText } from "@/api/errors";
 import DocsLink from "@/components/DocsLink.vue";
-import { useNotify } from "@/composables";
+import { useDialog, useNotify } from "@/composables";
+import GeoPicker from "./routingA/GeoPicker.vue";
+import type { GeoSelection } from "./routingA/geo";
 import RuleSource from "./RuleSource.vue";
 import {
   cloneDnsRules,
@@ -28,6 +30,7 @@ import {
 defineOptions({ name: "DnsDialog" });
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
+const { open } = useDialog();
 const notify = useNotify();
 const mode = ref<DnsMode>("hijack");
 /** what the service holds; the mode control returns to it after a refusal */
@@ -84,6 +87,40 @@ onMounted(async () => {
 
 function resetDefault() {
   rules.value = cloneDnsRules(defaultDnsRules);
+}
+
+// The DNS module expands only geosite tags from geosite.dat; ext:"file:tag"
+// and @attributes reach it as literal domain strings, so validate the picker
+// selection before appending it to the rule.
+const dnsGeosite = /^geosite:[a-z0-9_.!-]+$/i;
+function appendDnsDomain(rule: DnsRule, selection: GeoSelection): boolean {
+  if (
+    selection.kind !== "site" ||
+    selection.file !== "geosite.dat" ||
+    selection.attrs?.length
+  )
+    return false;
+  const expression = selection.expression.trim();
+  if (!dnsGeosite.test(expression)) return false;
+  const current = rule.domains;
+  rule.domains = !current.trim()
+    ? expression
+    : current.endsWith("\n")
+      ? current + expression
+      : `${current}\n${expression}`;
+  return true;
+}
+async function chooseDomains(rule: DnsRule) {
+  if (loading.value || saving.value) return;
+  const selection = await open<GeoSelection>(
+    GeoPicker,
+    { kind: "site" },
+    { width: 760 },
+  ).result;
+  if (!selection || loading.value || saving.value) return;
+  if (!appendDnsDomain(rule, selection)) {
+    notify.warning(t("dns.geoUnsupported"));
+  }
 }
 
 /** the mode the service ends up holding, read back after it refused one */
@@ -217,11 +254,22 @@ async function save() {
               rounded="lg"
               class="pa-4 mb-3"
             >
-              <div class="d-flex align-center mb-3">
+              <div class="d-flex flex-wrap align-center ga-1 mb-3">
                 <span class="md3-title-small">
                   {{ t("dns.rule", { n: index + 1 }) }}
                 </span>
                 <v-spacer />
+                <v-btn
+                  variant="text"
+                  type="button"
+                  size="small"
+                  :prepend-icon="mdiTagSearchOutline"
+                  :disabled="saving"
+                  data-testid="dns-geo-picker"
+                  @click="chooseDomains(rule)"
+                >
+                  {{ t("routingA.geoPicker.open") }}
+                </v-btn>
                 <v-tooltip :text="t('operations.delete')">
                   <template #activator="{ props }">
                     <v-btn

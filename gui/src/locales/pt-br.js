@@ -418,6 +418,8 @@ export default {
     rule: "Regra {n}",
     resetDefault: "Restaurar padrões",
     errNoRules: "Pelo menos uma regra precisa de um servidor DNS",
+    geoUnsupported:
+      "As regras de DNS aceitam apenas categorias geosite de geosite.dat.",
   },
   configureServer: {
     required: "Obrigatório",
