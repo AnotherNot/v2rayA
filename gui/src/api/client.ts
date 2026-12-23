@@ -8,6 +8,7 @@ import axios, {
   AxiosHeaders,
   type AxiosRequestConfig,
   type AxiosResponse,
+  type InternalAxiosRequestConfig,
 } from "axios";
 import { nanoid } from "nanoid";
 import { reactive, readonly } from "vue";
@@ -116,8 +117,8 @@ client.interceptors.request.use((config) => {
   // probes a user-typed URL with /api/version and that must go bare.
   const token = localStorage.getItem("token");
   if (token !== null && url.startsWith(apiRoot())) {
-    // AxiosHeaders carries the per-method header groups correctly; a plain
-    // object spread would drop them and fails the request header type.
+    // Keep the header map an AxiosHeaders so .set() is available and
+    // config.headers still satisfies AxiosRequestHeaders.
     const headers = AxiosHeaders.from(config.headers);
     headers.set("Authorization", token);
     headers.set("X-V2raya-Request-Id", nanoid());
@@ -136,7 +137,7 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
-interface SessionConfig extends AxiosRequestConfig {
+interface SessionConfig extends InternalAxiosRequestConfig {
   session?: number;
   sessionController?: AbortController;
 }
@@ -227,9 +228,10 @@ client.interceptors.response.use(
           if (await refreshPromise) {
             return client.request({
               ...config,
-              headers: AxiosHeaders.from(
-                config.headers as AxiosHeaders | undefined,
-              ).set("Authorization", localStorage.getItem("token") ?? ""),
+              headers: AxiosHeaders.from(config.headers).set(
+                "Authorization",
+                localStorage.getItem("token") ?? "",
+              ),
             });
           }
         }
