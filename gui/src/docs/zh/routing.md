@@ -44,7 +44,7 @@ domain(domain: corp.example) -> office
 
 ## 分类选择器
 
-编辑器提供分类选择器，用于浏览本机的地理文件并生成 `geosite:`、`geoip:` 或 `ext:` 表达式。列表模式下，`domain(...)` 条件上的按钮列出站点分类（`geosite.dat`、`LoyalsoldierSite.dat`），所选表达式会追加到该条件的参数中；`ip(...)` 条件上的按钮列出 IP 分类（`geoip.dat`），行为相同。文本模式下，标题栏的 **地理分类** 按钮以相同的选择器打开站点/IP 标签页，并把表达式插入光标位置。
+编辑器提供分类选择器，用于浏览本机的地理文件并生成 `geosite:`、`geoip:` 或 `ext:` 表达式。点击分类会预览并将其标记为待插入，复选框可标记或取消标记；已标记分类以可移除的标签和数量显示，**清除** 可清空选择。选择在分页、搜索和切换文件后保留，按标记顺序插入，每个分类各自保留属性：切换分类会重置筛选，修改属性只更新该分类的已标记表达式。列表模式下，`domain(...)` 条件上的按钮列出站点分类（`geosite.dat`、`LoyalsoldierSite.dat`），并将所选表达式以逗号分隔追加到该条件的参数中；`ip(...)` 条件上的按钮列出 IP 分类（`geoip.dat`），行为相同。文本模式下，标题栏的 **地理分类** 按钮以相同的选择器打开站点/IP 标签页，并把逗号分隔的表达式插入光标位置。
 
 文件下拉只提供固定的几个文件：域名使用 `geosite.dat` 和 `LoyalsoldierSite.dat`，IP 地址使用 `geoip.dat`。来自 `LoyalsoldierSite.dat` 的分类会写成 `ext:"LoyalsoldierSite.dat:gfw"`（带属性时如 `ext:"LoyalsoldierSite.dat:apple@cn"`），因为这些名称不在 `geosite.dat` 中。
 

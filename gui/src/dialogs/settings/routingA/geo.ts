@@ -1,7 +1,13 @@
-import type { GeoKind, GeoSelection } from "@/api/types";
+import type { GeoKind, GeoSelection, GeoSelectionItem } from "@/api/types";
 import { splitOutside } from "./rules";
 
-export type { GeoKind, GeoSelection };
+export type { GeoKind, GeoSelection, GeoSelectionItem };
+
+export function normalizeAttrs(attrs: string[] = []): string[] {
+  return [
+    ...new Set(attrs.map((attr) => attr.trim().toLowerCase()).filter(Boolean)),
+  ].sort();
+}
 
 // geoExpression builds the RoutingA argument for a picked category.
 // Tags become lowercase for readability; attributes are case-insensitive,
@@ -13,9 +19,7 @@ export function geoExpression(
   attrs: string[] = [],
 ): string {
   const name = tag.trim().toLowerCase();
-  const list = [
-    ...new Set(attrs.map((attr) => attr.trim().toLowerCase()).filter(Boolean)),
-  ].sort();
+  const list = normalizeAttrs(attrs);
   const suffix = kind === "site" && list.length ? `@${list.join("@")}` : "";
   if (file === "geosite.dat") return `geosite:${name}${suffix}`;
   if (file === "geoip.dat") return `geoip:${name}`;
@@ -33,4 +37,22 @@ export function appendArgument(value: string, argument: string): string | null {
   const parts = splitOutside(existing, ",");
   if (!parts || parts.some((part) => !part)) return null;
   return [...parts, next].join(", ");
+}
+
+// appendArguments adds every argument in order, refusing the whole list when
+// any step would rewrite a malformed condition.
+export function appendArguments(value: string, args: string[]): string | null {
+  let next = value;
+  for (const arg of args) {
+    const appended = appendArgument(next, arg);
+    if (appended === null) return null;
+    next = appended;
+  }
+  return next;
+}
+
+export function selectionExpressions(selection: GeoSelection): string[] {
+  return selection.selections?.length
+    ? selection.selections.map((item) => item.expression)
+    : [selection.expression];
 }

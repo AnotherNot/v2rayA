@@ -23,7 +23,7 @@ import {
 import { useAppStore } from "@/stores/app";
 import RuleSource from "./RuleSource.vue";
 import GeoPicker from "./routingA/GeoPicker.vue";
-import type { GeoSelection } from "./routingA/geo";
+import { selectionExpressions, type GeoSelection } from "./routingA/geo";
 import RoutingEditor from "./routingA/RoutingEditor.vue";
 import RoutingReference from "./routingA/RoutingReference.vue";
 import RoutingForm from "./routingA/RoutingForm.vue";
@@ -123,7 +123,8 @@ async function chooseGeoCategory() {
     { width: 760 },
   ).result;
   if (!selection || busy.value) return;
-  await editor.value?.insert(selection.expression, false);
+  const expressions = selectionExpressions(selection);
+  await editor.value?.insert(expressions.join(", "), false);
 }
 function exportRules() {
   const url = URL.createObjectURL(

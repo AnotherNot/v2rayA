@@ -3,17 +3,28 @@ import { useI18n } from "vue-i18n";
 import type { GeoTag } from "@/api/types";
 
 defineOptions({ name: "GeoTagList" });
-defineProps<{
-  file: string;
-  tags: GeoTag[];
-  total: number;
-  offset: number;
-  limit: number;
-  loading?: boolean;
-  selected?: string | null;
+const props = withDefaults(
+  defineProps<{
+    file: string;
+    tags: GeoTag[];
+    total: number;
+    offset: number;
+    limit: number;
+    loading?: boolean;
+    selected?: string[];
+    allowAttrs?: boolean;
+  }>(),
+  { selected: undefined, allowAttrs: true },
+);
+const emit = defineEmits<{
+  select: [tag: GeoTag];
+  toggle: [tag: GeoTag];
+  more: [];
 }>();
-const emit = defineEmits<{ select: [tag: GeoTag]; more: [] }>();
 const { t } = useI18n();
+function isSelected(tag: GeoTag) {
+  return props.selected?.includes(tag.name.toLowerCase()) ?? false;
+}
 </script>
 
 <template>
@@ -44,17 +55,29 @@ const { t } = useI18n();
         v-for="tag in tags"
         :key="tag.name"
         link
-        :active="selected === tag.name"
-        :aria-current="selected === tag.name ? 'true' : undefined"
+        :active="isSelected(tag)"
+        :aria-current="isSelected(tag) ? 'true' : undefined"
         data-testid="geo-tag"
         @click="emit('select', tag)"
       >
+        <template #prepend>
+          <v-checkbox-btn
+            :model-value="isSelected(tag)"
+            :aria-label="t('routingA.geoPicker.selectTag', { tag: tag.name })"
+            :title="t('routingA.geoPicker.selectTag', { tag: tag.name })"
+            data-testid="geo-tag-check"
+            @click.stop="emit('toggle', tag)"
+          />
+        </template>
         <div class="geo-tag-list__row">
           <div class="geo-tag-list__main">
             <span class="geo-tag-list__name md3-body-medium" dir="ltr">{{
               tag.name
             }}</span>
-            <div v-if="tag.attrs?.length" class="geo-tag-list__attrs">
+            <div
+              v-if="allowAttrs && tag.attrs?.length"
+              class="geo-tag-list__attrs"
+            >
               <v-chip
                 v-for="attr in tag.attrs"
                 :key="attr"

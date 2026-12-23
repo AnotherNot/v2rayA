@@ -171,3 +171,61 @@ test("appends the picked expression to existing arguments and saves the rule", a
     ],
   ]);
 });
+
+test("appends every picked expression comma-separated in one insertion", async () => {
+  api.getGeoTags.mockResolvedValue({
+    file: "geosite.dat",
+    kind: "site",
+    total: 2,
+    offset: 0,
+    limit: 50,
+    tags: [
+      { name: "GOOGLE", count: 964 },
+      { name: "APPLE", count: 1785 },
+    ],
+  });
+  const dialog = mountWithApp(RuleDialog, {
+    props: { entry, outbounds: ["proxy"] },
+  });
+  const host = mountWithApp(DialogHost);
+  await settle();
+  await dialog.findAll('[data-testid="rule-geo-picker"]')[0].trigger("click");
+  await settle();
+  const picker = host.getComponent(GeoPicker);
+  await settle();
+  const rows = () => picker.findAll('[data-testid="geo-tag"]');
+  await rows()[0].trigger("click");
+  await settle();
+  await rows()[1].trigger("click");
+  await settle();
+  await picker.get('[data-testid="geo-insert"]').trigger("click");
+  await settle();
+  const input = dialog.get(".rule-condition__arguments input")
+    .element as HTMLInputElement;
+  expect(input.value).toBe(
+    'ext:"LoyalsoldierSite.dat:gfw", full: example.com, geosite:google, geosite:apple',
+  );
+  await button(dialog, en.operations.save).trigger("click");
+  await settle();
+  expect(dialog.emitted("close")).toEqual([
+    [
+      {
+        kind: "rule",
+        conditions: [
+          {
+            fn: "domain",
+            args: [
+              'ext:"LoyalsoldierSite.dat:gfw"',
+              "full: example.com",
+              "geosite:google",
+              "geosite:apple",
+            ],
+          },
+          { fn: "ip", args: ["geoip: private"] },
+          { fn: "extern", args: ["domain"] },
+        ],
+        outbound: "proxy",
+      },
+    ],
+  ]);
+});
