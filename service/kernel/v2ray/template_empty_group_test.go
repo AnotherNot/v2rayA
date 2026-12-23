@@ -8,12 +8,18 @@ import (
 )
 
 // assertRulesNameExistingOutbounds fails when a generated routing rule points
-// at a group or balancer that is absent from the generated outbounds. api-out
-// is the core API tag, carried by APIObject rather than Outbounds.
+// at a group or balancer that is absent from the generated outbounds. The one
+// legitimate exception is the core API outbound: SetAPI puts its tag on
+// Template.API (not Outbounds) and routes it only from the api-in inbound.
+// Accepting that tag for any other inbound, or any hardcoded tag not carried
+// by Template.API, would hide an unexpected production outbound.
 func assertRulesNameExistingOutbounds(t *testing.T, tmpl *Template) {
 	t.Helper()
 	outbounds := tmpl.outNames()
-	outbounds["api-out"] = true
+	apiTag := ""
+	if tmpl.API != nil {
+		apiTag = tmpl.API.Tag
+	}
 	for _, rule := range tmpl.Routing.Rules {
 		target := rule.OutboundTag
 		if target == "" {
@@ -22,10 +28,30 @@ func assertRulesNameExistingOutbounds(t *testing.T, tmpl *Template) {
 		if target == "" {
 			t.Fatalf("routing rule has no outbound target: %+v", rule)
 		}
-		if _, ok := outbounds[target]; !ok {
-			t.Fatalf("routing rule names absent outbound %q: %+v", target, rule)
+		if _, ok := outbounds[target]; ok {
+			continue
+		}
+		if apiTag != "" && target == apiTag && onlyAPIInbound(rule.InboundTag) {
+			continue
+		}
+		t.Fatalf("routing rule names absent outbound %q: %+v", target, rule)
+	}
+}
+
+// onlyAPIInbound reports whether every inbound on the rule is the core API
+// inbound, accounting for setDualStack's api-in_ipv4/api-in_ipv6 twins.
+func onlyAPIInbound(tags []string) bool {
+	if len(tags) == 0 {
+		return false
+	}
+	for _, tag := range tags {
+		switch tag {
+		case "api-in", "api-in_ipv4", "api-in_ipv6":
+		default:
+			return false
 		}
 	}
+	return true
 }
 
 func TestTemplateActiveModesWithEmptyProxyOmitRulesNamingIt(t *testing.T) {

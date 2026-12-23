@@ -595,6 +595,62 @@ cd gui
 yarn test src/dialogs/settings/RuleSource.spec.ts src/dialogs/settings/Dns.spec.ts
 ```
 
+### 10.1 Live tests and the test-data rule
+
+The repository rule is hard: real proxy hosts, real public IPs or domains,
+credentials and live connection endpoints are never committed into source,
+tests, fixtures or documentation examples. Tests use loopback and reserved
+names only — `.test`, `.invalid`, `example.com`, `example.org`, `example.net`,
+the RFC 5737 TEST-NET ranges (`192.0.2.0/24`, `198.51.100.0/24`,
+`203.0.113.0/24`) and `2001:db8::/32`. Existing reviewed placeholders (public
+DNS addresses such as `1.1.1.1` and `8.8.8.8`, `1.2.3.4`, and the provider
+documentation URLs already in the tree) are the only non-reserved exceptions.
+`install/security/check-test-endpoints.sh` enforces the rule in the
+`repository-hygiene` CI job: it scans tracked test and fixture files for public
+IPs, non-reserved hosts and non-placeholder URL credentials, scans every
+tracked text file for credential material, and runs a clean/violating fixture
+self-test on every invocation.
+
+The opt-in real-core tests live in
+`service/server/controller/outbound_connections_live_test.go` and require both
+gates:
+
+- `V2RAYA_V2RAY_BIN` — path to a built `v2raya_core` binary.
+- `V2RAYA_TEST_ASSETS` — either a directory containing `geosite.dat` and
+  `geoip.dat`, or the literal `synthetic`. `synthetic` asks the test to
+  generate the minimum geo database in a temporary directory: geosite tags
+  `GEOLOCATION-!CN`, `GOOGLE`, `CN` with only `.test` names and geoip tags
+  `PRIVATE`, `CN`, `HK`, `MO` with only loopback, private and TEST-NET ranges.
+  No download and no real host is involved. `TestSyntheticLiveAssetsUseReservedNames`
+  validates the generated files in the default suite.
+
+Run them with:
+
+```sh
+cd service
+V2RAYA_V2RAY_BIN=/path/to/v2raya_core V2RAYA_TEST_ASSETS=synthetic \
+  go test ./server/controller -run '^TestLiveRefused' -count=1 -v
+```
+
+Without both variables each `TestLiveRefused...` test calls `requireLiveCore`
+first and skips before opening the database, starting a core, or binding a
+socket. `TestLiveGateRequiresBothEnvVars` tests the gate directly, and
+`TestLiveTestsSkipWithoutEnvVars` runs the live test entry points in a child
+test binary and checks the skip reason; both run in the default suite. The live
+fixtures bind only loopback sockets: two in-process SOCKS5 stand-ins for proxy
+nodes, the core's rule and custom inbounds, and a loopback client. `freeTCPPort`
+closes its listener before the core binds the configured port, so a parallel
+process could still take that port between check and bind; the window is
+limited to the opt-in live run and startup fails loudly if it happens.
+
+`service/server/service/subscription_recovery_test.go`'s
+`TestProbeWithCurrentCore` is the other real-core test: it is gated on
+`V2RAYA_V2RAY_BIN` alone (it uses no geo assets), and its proxy and target are
+loopback `httptest` servers.
+
+Default `go test ./...`, `./build-all.sh` and every CI job never set these
+variables, so they never start a real core or open a real connection.
+
 ## 11. What has not been observed
 
 The full run against a build of this checkout with a working node is recorded

@@ -26,8 +26,8 @@
 - **[testing-on-a-real-machine-ru.md](testing-on-a-real-machine-ru.md)**
   ([in English](testing-on-a-real-machine.md)) — что доказывает каждая
   проверка и как читать неверный результат, на машине, где v2rayA уже
-  работает. Правила маршрутизации, источники правил, источники DNS и режимы,
-  меняющие хост.
+  работает. Правила маршрутизации, источники правил, источники DNS, режимы,
+  меняющие хост, правило о тестовых данных и опциональные живые тесты.
 - **[redirect-bound-device-ru.md](redirect-bound-device-ru.md)**
   ([in English](redirect-bound-device.md)) — опциональный обход REDIRECT
   для сокетов, привязанных к устройству, его предусловия и живая проверка,
@@ -45,6 +45,19 @@
 Команды в них взяты из кода, поэтому при смене тела запроса или поля ответа
 править нужно оба документа. Используемый API перечислен в разделе 9
 [testing-on-a-real-machine-ru.md](testing-on-a-real-machine-ru.md).
+
+## Тестовые данные
+
+Настоящие прокси-хосты, публичные IP или домены, учётные данные и живые
+конечные точки подключения никогда не коммитятся в код, тесты, фикстуры или
+примеры документации. Тесты используют только loopback и зарезервированные
+синтетические имена (`.test`, `.invalid`, `example.com`, `192.0.2.0/24` и
+остальные диапазоны TEST-NET).
+`install/security/check-test-endpoints.sh` проверяет это в CI, а
+`service/server/controller/outbound_connections_live_test.go` запускается
+только когда заданы обе переменные `V2RAYA_V2RAY_BIN` и
+`V2RAYA_TEST_ASSETS` (`synthetic` генерирует встроенную фикстуру). См.
+раздел 10.1 [testing-on-a-real-machine-ru.md](testing-on-a-real-machine-ru.md).
 
 ## На чём стоит код
 

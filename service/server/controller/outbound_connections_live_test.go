@@ -8,16 +8,20 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
+	"google.golang.org/protobuf/proto"
 )
 
 // localProxy is a minimal SOCKS5 server that records the requested target and
@@ -170,6 +174,12 @@ func fetchThroughSocks(port int, host string, timeout time.Duration) (string, er
 	return string(body), nil
 }
 
+// freeTCPPort reserves a loopback port for a core inbound by listening on :0
+// and closing before the core starts. The core reads its listen ports from the
+// database and binds them itself, so a pre-bound listener cannot be handed over.
+// The remaining check-then-bind window is bounded to the gap between this close
+// and the core's bind; it affects only opt-in live runs, whose startup fails
+// loudly if another process takes the port.
 func freeTCPPort(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -181,21 +191,113 @@ func freeTCPPort(t *testing.T) int {
 	return port
 }
 
+// liveAssetsSynthetic selects the in-repo fixture generator instead of a
+// directory on disk. Everything the generated geo files name is reserved
+// (.test, TEST-NET), so a live run never needs downloads or real hosts.
+const liveAssetsSynthetic = "synthetic"
+
+type liveCoreConfig struct {
+	bin    string
+	assets string
+}
+
+// liveCoreGate is the whole env contract of the opt-in live tests: both
+// variables are required, and an empty one returns the skip reason before any
+// database, core process or socket is touched.
+func liveCoreGate() (liveCoreConfig, string) {
+	bin := os.Getenv("V2RAYA_V2RAY_BIN")
+	if bin == "" {
+		return liveCoreConfig{}, "set V2RAYA_V2RAY_BIN to run real-core tests"
+	}
+	assets := os.Getenv("V2RAYA_TEST_ASSETS")
+	if assets == "" {
+		return liveCoreConfig{}, "set V2RAYA_TEST_ASSETS to run real-core tests (use \"synthetic\" for the in-repo fixture)"
+	}
+	return liveCoreConfig{bin: bin, assets: assets}, ""
+}
+
+func requireLiveCore(t *testing.T) liveCoreConfig {
+	t.Helper()
+	cfg, reason := liveCoreGate()
+	if reason != "" {
+		t.Skip(reason)
+	}
+	if cfg.assets == liveAssetsSynthetic {
+		cfg.assets = writeSyntheticAssets(t)
+		return cfg
+	}
+	if info, err := os.Stat(cfg.assets); err != nil || !info.IsDir() {
+		t.Fatalf("V2RAYA_TEST_ASSETS=%q is not a directory", cfg.assets)
+	}
+	return cfg
+}
+
+func writeProtoFile(t *testing.T, path string, msg proto.Message) {
+	t.Helper()
+	raw, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func syntheticCIDR(t *testing.T, addr string, prefix uint32) *routercommon.CIDR {
+	t.Helper()
+	ip := net.ParseIP(addr)
+	if ip == nil {
+		t.Fatalf("synthetic CIDR address %q is not an IP", addr)
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return &routercommon.CIDR{Ip: v4, Prefix: prefix}
+	}
+	return &routercommon.CIDR{Ip: ip.To16(), Prefix: prefix}
+}
+
+// writeSyntheticAssets writes the minimum geo database the live tests route
+// through: GEOLOCATION-!CN, GOOGLE and CN in geosite.dat, and PRIVATE, CN, HK
+// and MO in geoip.dat. The names and networks are reserved, so no real host or
+// provider data is needed to run the tests.
+func writeSyntheticAssets(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	site := &routercommon.GeoSiteList{Entry: []*routercommon.GeoSite{
+		{CountryCode: "GEOLOCATION-!CN", Domain: []*routercommon.Domain{
+			{Type: routercommon.Domain_RootDomain, Value: "foreign.test"},
+			{Type: routercommon.Domain_RootDomain, Value: "google.test"},
+		}},
+		{CountryCode: "GOOGLE", Domain: []*routercommon.Domain{
+			{Type: routercommon.Domain_RootDomain, Value: "google.test"},
+		}},
+		{CountryCode: "CN", Domain: []*routercommon.Domain{
+			{Type: routercommon.Domain_RootDomain, Value: "cn.test"},
+		}},
+	}}
+	geoip := &routercommon.GeoIPList{Entry: []*routercommon.GeoIP{
+		{CountryCode: "PRIVATE", Cidr: []*routercommon.CIDR{
+			syntheticCIDR(t, "127.0.0.0", 8),
+			syntheticCIDR(t, "10.0.0.0", 8),
+			syntheticCIDR(t, "192.168.0.0", 16),
+		}},
+		{CountryCode: "CN", Cidr: []*routercommon.CIDR{syntheticCIDR(t, "198.51.100.0", 24)}},
+		{CountryCode: "HK", Cidr: []*routercommon.CIDR{syntheticCIDR(t, "203.0.113.0", 24)}},
+		{CountryCode: "MO", Cidr: []*routercommon.CIDR{syntheticCIDR(t, "192.0.2.0", 24)}},
+	}}
+	writeProtoFile(t, filepath.Join(dir, "geosite.dat"), site)
+	writeProtoFile(t, filepath.Join(dir, "geoip.dat"), geoip)
+	return dir
+}
+
 type liveFixture struct {
 	rulePort int
 	proxyA   *localProxy
 	proxyB   *localProxy
 }
 
-func setupLiveFixture(t *testing.T, mode configure.RulePortMode, customInbound bool) *liveFixture {
+func setupLiveFixture(t *testing.T, cfg liveCoreConfig, mode configure.RulePortMode, customInbound bool) *liveFixture {
 	t.Helper()
-	if os.Getenv("V2RAYA_V2RAY_BIN") == "" {
-		t.Skip("set V2RAYA_V2RAY_BIN to run real-core tests")
-	}
-	assets := os.Getenv("V2RAYA_TEST_ASSETS")
-	if assets == "" {
-		t.Skip("set V2RAYA_TEST_ASSETS to run real-core tests")
-	}
+	assets := cfg.assets
 	t.Setenv("XRAY_LOCATION_ASSET", assets)
 	withSetupDatabase(t)
 	env := conf.GetEnvironmentConfig()
@@ -204,7 +306,7 @@ func setupLiveFixture(t *testing.T, mode configure.RulePortMode, customInbound b
 		v2ray.ProcessManager.Stop(true)
 		*env = previous
 	})
-	env.V2rayBin = os.Getenv("V2RAYA_V2RAY_BIN")
+	env.V2rayBin = cfg.bin
 	env.V2rayAssetsDirectory = assets
 	env.Lite = true
 	env.CoreHook = ""
@@ -315,10 +417,118 @@ func logTraffic(t *testing.T, label string, port int, host string) string {
 	return got
 }
 
+func TestLiveGateRequiresBothEnvVars(t *testing.T) {
+	t.Setenv("V2RAYA_V2RAY_BIN", "")
+	t.Setenv("V2RAYA_TEST_ASSETS", "")
+	if _, reason := liveCoreGate(); !strings.Contains(reason, "V2RAYA_V2RAY_BIN") {
+		t.Fatalf("missing V2RAYA_V2RAY_BIN gave reason %q", reason)
+	}
+	t.Setenv("V2RAYA_V2RAY_BIN", "/nonexistent/v2raya_core")
+	if _, reason := liveCoreGate(); !strings.Contains(reason, "V2RAYA_TEST_ASSETS") {
+		t.Fatalf("missing V2RAYA_TEST_ASSETS gave reason %q", reason)
+	}
+	t.Setenv("V2RAYA_TEST_ASSETS", liveAssetsSynthetic)
+	cfg, reason := liveCoreGate()
+	if reason != "" || cfg.bin != "/nonexistent/v2raya_core" || cfg.assets != liveAssetsSynthetic {
+		t.Fatalf("both env vars set gave cfg=%+v reason=%q", cfg, reason)
+	}
+}
+
+// TestLiveTestsSkipWithoutEnvVars runs the live test entry points in a child
+// test binary with a gate missing and checks the skip banner. The gate runs
+// before setupLiveFixture, so a skipped test opens no database, starts no core
+// and binds no socket.
+func TestLiveTestsSkipWithoutEnvVars(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		setBin bool
+		reason string
+	}{
+		{"TestLiveRefusedEmptyGroupCustomInbound", false, "set V2RAYA_V2RAY_BIN to run real-core tests"},
+		{"TestLiveRefusedEmptyDefaultProxy", false, "set V2RAYA_V2RAY_BIN to run real-core tests"},
+		{"TestLiveRefusedEmptyGroupCustomInbound", true, "set V2RAYA_TEST_ASSETS to run real-core tests"},
+		{"TestLiveRefusedEmptyDefaultProxy", true, "set V2RAYA_TEST_ASSETS to run real-core tests"},
+	} {
+		label := tc.name
+		if tc.setBin {
+			label += "/bin-set-assets-missing"
+		}
+		t.Run(label, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], "-test.run=^"+tc.name+"$", "-test.v")
+			env := make([]string, 0, len(os.Environ())+1)
+			for _, kv := range os.Environ() {
+				key := strings.SplitN(kv, "=", 2)[0]
+				if key == "V2RAYA_V2RAY_BIN" || key == "V2RAYA_TEST_ASSETS" {
+					continue
+				}
+				env = append(env, kv)
+			}
+			if tc.setBin {
+				env = append(env, "V2RAYA_V2RAY_BIN=/nonexistent/v2raya_core")
+			}
+			cmd.Env = env
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("child test failed: %v\n%s", err, out)
+			}
+			if !strings.Contains(string(out), "--- SKIP: "+tc.name) || !strings.Contains(string(out), tc.reason) {
+				t.Fatalf("child output lacks skip banner %q or reason %q:\n%s", tc.name, tc.reason, out)
+			}
+		})
+	}
+}
+
+func TestSyntheticLiveAssetsUseReservedNames(t *testing.T) {
+	dir := writeSyntheticAssets(t)
+	siteRaw, err := os.ReadFile(filepath.Join(dir, "geosite.dat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var site routercommon.GeoSiteList
+	if err := proto.Unmarshal(siteRaw, &site); err != nil {
+		t.Fatal(err)
+	}
+	siteTags := make(map[string]bool)
+	for _, entry := range site.Entry {
+		siteTags[entry.CountryCode] = true
+		for _, domain := range entry.Domain {
+			if !strings.HasSuffix(domain.Value, ".test") {
+				t.Fatalf("synthetic geosite entry %s names non-reserved domain %q", entry.CountryCode, domain.Value)
+			}
+		}
+	}
+	for _, tag := range []string{"GEOLOCATION-!CN", "GOOGLE", "CN"} {
+		if !siteTags[tag] {
+			t.Fatalf("synthetic geosite.dat lacks tag %s: %v", tag, siteTags)
+		}
+	}
+	ipRaw, err := os.ReadFile(filepath.Join(dir, "geoip.dat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var geoip routercommon.GeoIPList
+	if err := proto.Unmarshal(ipRaw, &geoip); err != nil {
+		t.Fatal(err)
+	}
+	ipTags := make(map[string]bool)
+	for _, entry := range geoip.Entry {
+		ipTags[entry.CountryCode] = true
+		if len(entry.Cidr) == 0 {
+			t.Fatalf("synthetic geoip entry %s has no CIDR", entry.CountryCode)
+		}
+	}
+	for _, tag := range []string{"PRIVATE", "CN", "HK", "MO"} {
+		if !ipTags[tag] {
+			t.Fatalf("synthetic geoip.dat lacks tag %s: %v", tag, ipTags)
+		}
+	}
+}
+
 func TestLiveRefusedEmptyGroupCustomInbound(t *testing.T) {
+	cfg := requireLiveCore(t)
 	for _, stopped := range []bool{false, true} {
 		t.Run(fmt.Sprintf("core-previously-stopped=%v", stopped), func(t *testing.T) {
-			f := setupLiveFixture(t, configure.AllowlistMode, true)
+			f := setupLiveFixture(t, cfg, configure.AllowlistMode, true)
 			startLiveCore(t)
 			customPort := customInboundPort(t)
 			if got := logTraffic(t, "baseline-work", customPort, "target.test"); !strings.Contains(got, "proxied-by-A") {
@@ -361,10 +571,11 @@ func TestLiveRefusedEmptyGroupCustomInbound(t *testing.T) {
 }
 
 func TestLiveRefusedEmptyDefaultProxy(t *testing.T) {
+	cfg := requireLiveCore(t)
 	for _, mode := range []configure.RulePortMode{configure.AllowlistMode, configure.BlocklistMode} {
 		for _, stopped := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stopped=%v", mode, stopped), func(t *testing.T) {
-				f := setupLiveFixture(t, mode, false)
+				f := setupLiveFixture(t, cfg, mode, false)
 				startLiveCore(t)
 				target := "foreign.test"
 				if mode == configure.AllowlistMode {
