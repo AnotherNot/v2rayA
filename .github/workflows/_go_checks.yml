@@ -122,3 +122,7 @@ jobs:
           fetch-depth: 0
       - name: Refuse private keys in the tree
         run: ./install/security/check-private-keys.sh
+      - name: Self-test endpoint hygiene guard
+        run: ./install/security/check-test-endpoints.sh --self-test
+      - name: Refuse real endpoints and credentials in tests and fixtures
+        run: ./install/security/check-test-endpoints.sh

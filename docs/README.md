@@ -24,8 +24,8 @@ in English and Russian; the remaining in-app locales fall back to English.
 - **[testing-on-a-real-machine.md](testing-on-a-real-machine.md)**
   ([на русском](testing-on-a-real-machine-ru.md)) — what each
   check proves and how to read a wrong result, for a machine that already runs
-  v2rayA. Covers routing rules, rule sources, DNS sources, and the modes that
-  change the host.
+  v2rayA. Covers routing rules, rule sources, DNS sources, the modes that
+  change the host, the test-data rule and the opt-in live-test gates.
 - **[redirect-bound-device.md](redirect-bound-device.md)**
   ([на русском](redirect-bound-device-ru.md)) — the opt-in
   REDIRECT bypass for sockets bound to a device, its preconditions, and the live
@@ -43,6 +43,20 @@ when the next run disagrees with them, they should be corrected against it.
 Commands in them are taken from the code, so when a request body or a response
 field changes, both documents need the same edit. The API they use is listed in
 [testing-on-a-real-machine.md](testing-on-a-real-machine.md) section 9.
+
+## Test data
+
+Real proxy hosts, public IPs or domains, credentials and live connection
+endpoints are never committed into code, tests, fixtures or documentation
+examples. Tests use loopback and reserved synthetic names (`.test`, `.invalid`,
+`example.com`, `192.0.2.0/24`, and the other TEST-NET ranges); existing reviewed
+placeholders are pinned by path and line hash in
+`install/security/test-endpoint-baseline.txt`. `install/security/check-test-endpoints.sh`
+enforces this in CI, and
+`service/server/controller/outbound_connections_live_test.go` runs only when
+both `V2RAYA_V2RAY_BIN` and `V2RAYA_TEST_ASSETS` are set (`synthetic` generates
+the in-repo fixture). See section 10.1 of
+[testing-on-a-real-machine.md](testing-on-a-real-machine.md).
 
 ## What the code stands on
 
