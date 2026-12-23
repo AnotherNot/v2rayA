@@ -655,6 +655,61 @@ export default {
       groupInvalid:
         '"{outbound}" 그룹 이름이 잘못되었습니다. 영문자, 숫자, 밑줄만 사용하고 영문자로 시작하며 10자 이하여야 합니다.',
       groupMissing: '"{outbound}" 아웃바운드가 없습니다.',
+      chooseCategory: "지오 분류 선택",
+    },
+    geoPicker: {
+      open: "지오 분류",
+      title: "지오 분류 선택",
+      kind: "분류 유형",
+      site: "사이트",
+      ip: "IP 주소",
+      file: "지오 파일",
+      unavailable: "사용 불가",
+      loading: "지오 자산 불러오는 중",
+      retry: "다시 시도",
+      assetInfo: "{size}, 업데이트 {time}",
+      coreSkew:
+        "파일이 바뀌면 규칙에 반영되도록 코어를 다시 시작해야 할 수 있습니다.",
+      assetMissing: "{file} 지오 파일이 없습니다.",
+      assetUnreadable: "{file} 지오 파일을 읽을 수 없습니다.",
+      assetMissingHint:
+        "지오 자산을 설치하거나 업데이트한 뒤 이 대화 상자를 다시 여세요.",
+      assetUnreadableHint:
+        "파일이 손상되었거나 너무 큽니다. 지오 자산을 다시 설치하세요.",
+      search: "검색",
+      searchTags: "분류 이름, 예: GOOGLE 또는 CATEGORY",
+      searchDomains: "도메인 부분 문자열(2자 이상)",
+      mode: "검색 모드",
+      modeTags: "분류",
+      modeDomains: "도메인",
+      categories: "분류",
+      domains: "도메인",
+      entries: "항목",
+      count: "항목 {n}개",
+      filteredCount: "{filtered} / {total}",
+      loaded: "{shown} / {total}",
+      attrCount: "{attr}: {n}",
+      attrs: "속성",
+      attrsHint: "선택한 속성을 모두 충족해야 합니다(AND).",
+      allAttrs: "모든 항목",
+      empty: "분류가 없습니다",
+      noResults: "일치하는 항목이 없습니다",
+      selectTagHint: "분류를 선택하면 항목을 미리 볼 수 있습니다.",
+      loadMore: "더 불러오기",
+      prev: "이전",
+      next: "다음",
+      domainMinQuery: "도메인을 검색하려면 2자 이상 입력하세요.",
+      insert: "삽입",
+      copy: "복사",
+      copied: "복사됨",
+      cancel: "취소",
+      types: {
+        plain: "부분 문자열",
+        regex: "정규식",
+        domain: "도메인",
+        full: "전체 도메인",
+        cidr: "CIDR",
+      },
     },
     loading: "규칙 불러오는 중",
     resetDefault: "기본값 복원",
@@ -679,12 +734,12 @@ export default {
       domain: {
         title: "도메인",
         description:
-          "full은 정확한 호스트 하나, domain은 도메인과 하위 도메인을 일치시키며 한 호출의 여러 항목은 OR입니다. contains와 접두사 없는 값은 리터럴 부분 문자열이고, regexp는 비앵커 RE2 패턴이므로 도메인과 하위 도메인을 맞추려면 (^{'|'}\\.)example\\.com$처럼 앵커를 붙이세요. 별도의 줄은 순서대로 검사하며 처음 일치하는 규칙이 적용되고, geosite는 범주를 선택합니다.",
+          "full은 정확한 호스트 하나, domain은 도메인과 하위 도메인을 일치시키며 한 호출의 여러 항목은 OR입니다. contains와 접두사 없는 값은 리터럴 부분 문자열이고, regexp는 비앵커 RE2 패턴이므로 도메인과 하위 도메인을 맞추려면 (^{'|'}\\.)example\\.com$처럼 앵커를 붙이세요. 별도의 줄은 순서대로 검사하며 처음 일치하는 규칙이 적용되고, geosite는 범주를 선택합니다. 분류 선택기는 geosite 및 geoip 항목을 삽입합니다. 분류 뒤의 {'@'}속성(예: geosite:apple{'@'}cn)은 나열된 속성을 모두 요구합니다.",
       },
       ip: {
         title: "IP 주소",
         description:
-          "IP 주소, CIDR 범위 또는 geoip 목록을 일치시킵니다. IPv6 주소는 따옴표로 묶으세요.",
+          "IP 주소, CIDR 범위 또는 geoip 목록을 일치시킵니다. IPv6 주소는 따옴표로 묶으세요. 분류 선택기로 geoip 목록을 삽입할 수 있습니다.",
       },
       ports: {
         title: "포트 및 프로토콜",
@@ -919,5 +974,14 @@ export default {
     TUN_SCRIPT_ACK_REQUIRED:
       "TUN 라우트 스크립트가 root 권한으로 실행됨을 확인하세요.",
     CUSTOM_INBOUND_INVALID: "잘못된 사용자 지정 인바운드 {field}: {value}",
+    INVALID_GEO_FILE: "잘못된 지오 파일: {file}.",
+    UNKNOWN_GEO_TAGS:
+      "알 수 없는 지오 태그: {tags}. 해당 태그가 있는 파일을 설치하거나 규칙을 수정하세요.",
+    GEO_ASSET_MISSING: "{file} 지오 파일이 없습니다.",
+    GEO_ASSET_UNREADABLE: "{file} 지오 파일을 읽을 수 없습니다.",
+    GEO_TAG_NOT_FOUND: "{file}에서 지오 태그 {tag}을(를) 찾을 수 없습니다.",
+    GEO_ATTR_NOT_FOUND:
+      "{file}의 {tag} 태그에서 지오 속성 {attr}을(를) 찾을 수 없습니다.",
+    GEO_QUERY_TOO_LONG: "검색어가 너무 깁니다. 최대 {max}자까지 사용하세요.",
   },
 };

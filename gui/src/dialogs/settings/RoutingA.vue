@@ -8,14 +8,22 @@ import {
   mdiFormSelect,
   mdiMenuDown,
   mdiOpenInNew,
+  mdiTagSearchOutline,
 } from "@mdi/js";
 import { getRoutingA, putRoutingA } from "@/api";
 import { deleteRoutingSource, getRoutingSource, putRoutingSource } from "@/api";
 import { errorText } from "@/api/errors";
 import type { RoutingSource } from "@/api/types";
-import { useConfirm, useNotify, useUnsavedGuard } from "@/composables";
+import {
+  useConfirm,
+  useDialog,
+  useNotify,
+  useUnsavedGuard,
+} from "@/composables";
 import { useAppStore } from "@/stores/app";
 import RuleSource from "./RuleSource.vue";
+import GeoPicker from "./routingA/GeoPicker.vue";
+import type { GeoSelection } from "./routingA/geo";
 import RoutingEditor from "./routingA/RoutingEditor.vue";
 import RoutingReference from "./routingA/RoutingReference.vue";
 import RoutingForm from "./routingA/RoutingForm.vue";
@@ -26,6 +34,7 @@ import { presets } from "./routingA/presets";
 defineOptions({ name: "RoutingADialog" });
 const emit = defineEmits<{ close: [saved?: boolean] }>();
 const { t } = useI18n();
+const { open } = useDialog();
 const templateGroups = computed(() => [
   {
     title: t("routingA.templates.full"),
@@ -105,6 +114,16 @@ async function insertExample(example: string) {
   view.value = "text";
   await nextTick();
   await editor.value?.insert(example, true);
+}
+async function chooseGeoCategory() {
+  if (busy.value || view.value !== "text") return;
+  const selection = await open<GeoSelection>(
+    GeoPicker,
+    { kind: "any" },
+    { width: 760 },
+  ).result;
+  if (!selection || busy.value) return;
+  await editor.value?.insert(selection.expression, false);
 }
 function exportRules() {
   const url = URL.createObjectURL(
@@ -351,6 +370,19 @@ async function save() {
           @click="toggleReference"
           >{{ t("routingA.reference.title") }}</v-btn
         >
+        <v-tooltip v-if="view === 'text'" :text="t('routingA.geoPicker.open')">
+          <template #activator="{ props: tip }">
+            <v-btn
+              v-bind="tip"
+              :icon="mdiTagSearchOutline"
+              variant="text"
+              size="40"
+              :aria-label="t('routingA.geoPicker.open')"
+              :disabled="busy"
+              @click="chooseGeoCategory"
+            />
+          </template>
+        </v-tooltip>
         <v-tooltip :text="t('operations.close')">
           <template #activator="{ props: tip }">
             <v-btn

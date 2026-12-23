@@ -1,4 +1,4 @@
-// One function per backend operation (method + path), 40 in all, named
+// One function per backend operation (method + path), 44 in all, named
 // <method><Path>. Bodies and queries are what the old components sent, so
 // the recorded requests match byte for byte; types narrow them where the
 // backend's Go types are known (types.ts) and stay open elsewhere.
@@ -14,6 +14,10 @@ import type {
   Param,
   DnsRule,
   DnsRulesResponse,
+  GeoAssetsResponse,
+  GeoDomainsResponse,
+  GeoTagResponse,
+  GeoTagsResponse,
   Ports,
   RoutingSource,
   RuleSourceResult,
@@ -218,6 +222,30 @@ export const putGfwList = (body: { downloadLink: string }) =>
   });
 export const deleteGfwList = () =>
   call<unknown>({ url: "blocklist", method: "delete" });
+
+// ---- geo categories ---------------------------------------------------------------
+export const getGeoAssets = () =>
+  call<GeoAssetsResponse>({ url: "geo/assets", method: "get" });
+export const getGeoTags = (params: {
+  file: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}) => call<GeoTagsResponse>({ url: "geo/tags", method: "get", params });
+export const getGeoTag = (params: {
+  file: string;
+  name: string;
+  attr?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}) => call<GeoTagResponse>({ url: "geo/tag", method: "get", params });
+export const getGeoDomains = (params: {
+  file: string;
+  q: string;
+  limit?: number;
+  offset?: number;
+}) => call<GeoDomainsResponse>({ url: "geo/domains", method: "get", params });
 
 // ---- logs ------------------------------------------------------------------------
 /** GET /logger answers plain text from the byte offset `skip`, not the envelope. */

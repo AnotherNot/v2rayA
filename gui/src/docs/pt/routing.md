@@ -42,6 +42,18 @@ As categorias `geosite:` vêm do [domain-list-community](https://github.com/v2fl
 
 Nomes que existem apenas nas compilações de Loyalsoldier (`gfw`, `apple-cn`, `google-cn`, `geoip:telegram`) não estão nesses arquivos; o núcleo os recusa com `illegal domain rule` ou `illegal ip rule`. **Atualizar dados de blocklist** baixa essa compilação (de `v2rayA/dist-v2ray-rules-dat`) como `LoyalsoldierSite.dat`, e as regras podem então usá-la como `domain(ext:"LoyalsoldierSite.dat:gfw")`.
 
+## Seletor de categorias
+
+O editor inclui um seletor de categorias que percorre os arquivos geográficos desta máquina e monta a expressão `geosite:`, `geoip:` ou `ext:` para você. No modo de lista, o botão em uma condição `domain(...)` lista as categorias de sites (`geosite.dat`, `LoyalsoldierSite.dat`) e acrescenta a expressão escolhida aos argumentos da condição; em uma condição `ip(...)` ele lista as categorias de IP (`geoip.dat`) e faz o mesmo. No modo de texto, o botão **Categorias geográficas** no cabeçalho abre o mesmo seletor com abas Sites/IP e insere a expressão na posição do cursor.
+
+O seletor de arquivos oferece um conjunto fixo: `geosite.dat` e `LoyalsoldierSite.dat` para domínios, e `geoip.dat` para endereços IP. Categorias de `LoyalsoldierSite.dat` são inseridas como `ext:"LoyalsoldierSite.dat:gfw"` (com atributos, `ext:"LoyalsoldierSite.dat:apple@cn"`), pois esses nomes não estão em `geosite.dat`.
+
+É possível pesquisar nomes de categorias; arquivos de sites também aceitam pesquisa por texto de domínio (pelo menos dois caracteres; os resultados são agrupados por domínio e listam as categorias que o contêm, e clicar em uma categoria a mostra no painel). Categorias, entradas e resultados de domínios são carregados página a página com **Carregar mais**. O painel mostra o tipo da entrada quando o arquivo o registra (subtrecho, domínio, domínio completo ou regex) e os atributos presentes na categoria. Clicar em um ou mais atributos restringe o painel às entradas que têm todos eles (AND): `geosite:google@cn` exige `cn`, e `geosite:google@cn@ads` exige ambos. As chaves de atributo são minúsculas e separadas por `@`. O `!` em um nome de geosite como `geolocation-!cn` ou `category-ai-!cn` é parte literal do nome da categoria; em um código `geoip:`, um `!` inicial é o prefixo de correspondência inversa do núcleo e não faz parte do nome.
+
+O seletor apenas lê os arquivos do diretório de dados; não os baixa nem os substitui. Um núcleo em execução mantém a cópia carregada na inicialização, então, após alterar um arquivo, reinicie o núcleo (salvar regras recarrega um núcleo em execução) antes de esperar que as regras e o núcleo concordem. Um arquivo ausente ou ilegível aparece com seu erro e sua pesquisa fica desativada. **Atualizar dados de blocklist** continua sendo o caminho de download do `LoyalsoldierSite.dat`.
+
+Limites atuais: o seletor oferece apenas `geosite.dat`, `LoyalsoldierSite.dat` e `geoip.dat` (outros arquivos precisam ser escritos à mão como regras `ext:`); o seletor não consulta qual CIDR contém um endereço; e salvar regras valida nomes de arquivo e de tag, não chaves de atributo, então um atributo digitado à mão que o arquivo não tem é salvo mas não corresponde a nenhuma entrada.
+
 ## O editor
 
 O modo de lista edita cada regra com um formulário; o modo de texto mostra números de linha, realce de sintaxe e uma verificação por linha. A referência ao lado do editor insere exemplos na posição do cursor, e sua seção **Modelos** contém conjuntos completos de regras para as políticas comuns: insira um antes de suas próprias regras ou substitua todo o conjunto de regras por ele. As regras são importadas e exportadas como um arquivo de texto.

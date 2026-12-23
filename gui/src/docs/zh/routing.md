@@ -42,6 +42,18 @@ domain(domain: corp.example) -> office
 
 只存在于 Loyalsoldier 构建中的名称（`gfw`、`apple-cn`、`google-cn`、`geoip:telegram`）不在这两个文件里，内核会以 `illegal domain rule` 或 `illegal ip rule` 拒绝。**更新 blocklist 数据**会把该构建（来自 `v2rayA/dist-v2ray-rules-dat`）下载为 `LoyalsoldierSite.dat`，之后规则可以写成 `domain(ext:"LoyalsoldierSite.dat:gfw")`。
 
+## 分类选择器
+
+编辑器提供分类选择器，用于浏览本机的地理文件并生成 `geosite:`、`geoip:` 或 `ext:` 表达式。列表模式下，`domain(...)` 条件上的按钮列出站点分类（`geosite.dat`、`LoyalsoldierSite.dat`），所选表达式会追加到该条件的参数中；`ip(...)` 条件上的按钮列出 IP 分类（`geoip.dat`），行为相同。文本模式下，标题栏的 **地理分类** 按钮以相同的选择器打开站点/IP 标签页，并把表达式插入光标位置。
+
+文件下拉只提供固定的几个文件：域名使用 `geosite.dat` 和 `LoyalsoldierSite.dat`，IP 地址使用 `geoip.dat`。来自 `LoyalsoldierSite.dat` 的分类会写成 `ext:"LoyalsoldierSite.dat:gfw"`（带属性时如 `ext:"LoyalsoldierSite.dat:apple@cn"`），因为这些名称不在 `geosite.dat` 中。
+
+可以搜索分类名称，站点文件还可以按域名文本搜索（至少 2 个字符；结果按域名分组并列出包含它的分类，点击分类即可预览）。分类、条目和域名结果都通过 **加载更多** 分页加载。预览显示条目的类型（文件记录的类型：子串、域名、完整域名或正则）以及分类上存在的属性。点击一个或多个属性会把预览缩小到同时具备这些属性的条目（AND）：`geosite:google@cn` 要求 `cn`，`geosite:google@cn@ads` 要求两者。属性键为小写，用 `@` 分隔。`geolocation-!cn`、`category-ai-!cn` 等 geosite 名称中的 `!` 是分类名的一部分；`geoip:` 代码开头的 `!` 是核心的反向匹配前缀，不属于名称。
+
+选择器只读取资源目录中的文件，不会下载或替换它们。正在运行的核心会保留启动时加载的副本，因此替换文件后需要重启核心（保存规则会重新加载运行中的核心），规则与核心才会一致。文件缺失或无法读取时会显示对应错误，其搜索保持禁用。**更新 blocklist 数据** 仍是下载 `LoyalsoldierSite.dat` 的途径。
+
+当前限制：选择器只提供 `geosite.dat`、`LoyalsoldierSite.dat` 和 `geoip.dat`（其他文件需手写 `ext:` 规则）；不提供按地址查找所属 CIDR 的功能；保存规则只校验文件名和标签名，不校验属性键，因此手写的、文件中不存在的属性可以保存但匹配不到任何条目。
+
 ## 编辑器
 
 列表模式用表单编辑每条规则；文本模式提供行号、着色和逐行检查。编辑器旁的语法参考可把示例插入到光标处，其中**模板**一节是常见策略的完整规则集：插入到自己的规则之前，或者用它替换整个规则集。规则可导入导出为文本文件。

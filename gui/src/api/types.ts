@@ -219,3 +219,84 @@ export interface Param {
   default: string;
   desc: string;
 }
+
+// ---- geo category picker -------------------------------------------------
+export type GeoKind = "site" | "ip";
+
+export interface GeoAsset {
+  name: string;
+  kind: GeoKind;
+  available: boolean;
+  size?: number;
+  mtime?: string;
+  tags?: number;
+  entries?: number;
+  errorCode?: string;
+}
+
+export interface GeoAssetsResponse {
+  assets: GeoAsset[];
+}
+
+export interface GeoTag {
+  name: string;
+  count: number;
+  attrs?: string[];
+  attrCounts?: Record<string, number>;
+}
+
+export interface GeoTagsResponse {
+  file: string;
+  kind: GeoKind;
+  total: number;
+  offset: number;
+  limit: number;
+  tags: GeoTag[];
+}
+
+export interface GeoEntry {
+  value: string;
+  type?: "plain" | "regex" | "domain" | "full" | "cidr" | string;
+  attrs?: string[];
+}
+
+export interface GeoTagResponse {
+  file: string;
+  kind: GeoKind;
+  tag: string;
+  count: number;
+  filteredCount: number;
+  attrs?: Record<string, number>;
+  offset: number;
+  limit: number;
+  entries: GeoEntry[];
+}
+
+export interface GeoOccurrence {
+  tag: string;
+  type?: string;
+  attrs?: string[];
+}
+
+export interface GeoDomainMatch {
+  domain: string;
+  occurrences: GeoOccurrence[];
+}
+
+export interface GeoDomainsResponse {
+  file: string;
+  kind: GeoKind;
+  q: string;
+  total: number;
+  offset: number;
+  limit: number;
+  matches: GeoDomainMatch[];
+}
+
+export interface GeoSelection {
+  kind: GeoKind;
+  file: string;
+  tag: string;
+  attrs: string[];
+  expression: string;
+}

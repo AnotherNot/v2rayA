@@ -15,6 +15,7 @@ import {
   compareLatency,
   filterRows,
   latencyFailed,
+  rowKey,
   useNodes,
   type Row,
 } from "./model";
@@ -197,6 +198,28 @@ describe("responses that cross", () => {
 
     await nodes.sync();
     expect(nodes.connectedRows.value).toEqual([]);
+  });
+});
+
+describe("rowKey", () => {
+  test("keeps identical local nodes distinct by id", () => {
+    const first = { ...row(3), name: "Twin", address: "twin.example:443" };
+    const second = { ...row(4), name: "Twin", address: "twin.example:443" };
+    expect(rowKey(first)).not.toBe(rowKey(second));
+  });
+
+  test("keeps subscription node identity across reorder and reused ids", () => {
+    const before = {
+      ...row(1),
+      _type: "subscriptionServer" as const,
+      sub: 0,
+      name: "Subscribed",
+      address: "sub.example:443",
+    };
+    const after = { ...before, id: 7 };
+    expect(rowKey(before)).toBe(rowKey(after));
+    expect(rowKey(before)).not.toBe(rowKey({ ...before, sub: 1 }));
+    expect(rowKey(before)).not.toBe(rowKey(row(1)));
   });
 });
 

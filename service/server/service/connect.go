@@ -33,7 +33,11 @@ func StartV2ray() (err error) {
 	return v2ray.UpdateV2RayConfig()
 }
 
-func Disconnect(which configure.NodeRef, clearOutbound bool) (err error) {
+func Disconnect(which configure.NodeRef, clearOutbound bool) error {
+	return disconnect(which, clearOutbound, true)
+}
+
+func disconnect(which configure.NodeRef, clearOutbound, guardEmpty bool) (err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("failed to disconnect: %w", err)
@@ -68,6 +72,14 @@ func Disconnect(which configure.NodeRef, clearOutbound bool) (err error) {
 	if leavesEmpty {
 		if err = CheckOutboundNotUsedByRoutingA(outbound); err != nil {
 			return
+		}
+		if guardEmpty && lastConnected != nil && lastConnected.Len() > 0 {
+			if err = CheckOutboundRequiredByActiveRouting(outbound); err != nil {
+				return
+			}
+			if err = BoundCustomInboundsError(outbound, "empty"); err != nil {
+				return
+			}
 		}
 	}
 	if clearOutbound {
@@ -220,13 +232,22 @@ func replaceOutboundConnections(outbound string, touches []configure.NodeRef, gu
 		normalized = append(normalized, wt)
 	}
 
+	backup := configure.GetConnectedServersByOutbound(outbound)
 	if guardEmpty && len(normalized) == 0 {
 		if err = CheckOutboundNotUsedByRoutingA(outbound); err != nil {
 			return err
 		}
+		// A group that is already empty is a no-op, not a last-member
+		// removal: keep allowing a fresh empty proxy before any node exists.
+		if backup != nil && backup.Len() > 0 {
+			if err = CheckOutboundRequiredByActiveRouting(outbound); err != nil {
+				return err
+			}
+			if err = BoundCustomInboundsError(outbound, "empty"); err != nil {
+				return err
+			}
+		}
 	}
-
-	backup := configure.GetConnectedServersByOutbound(outbound)
 	restore := func() {
 		if backup != nil && backup.Len() > 0 {
 			_ = configure.OverwriteConnects(backup)

@@ -44,6 +44,18 @@ Names that exist only in Loyalsoldier's builds (`gfw`, `apple-cn`, `google-cn`, 
 
 Check a tag against the files on this machine before borrowing it from someone else's list: `geosite:category-ru` and `geoip:ru` exist in the standard builds, but bare `geosite:ru`, `geosite:ru-blocked` and `geoip:ru-blocked` do not — they live only in custom geo builds, as do single-service names like `geosite:gosuslugi` (covered by `geosite:category-gov-ru`). Saving rules with an unknown tag is refused with the tag named, and so is importing a set that carries one.
 
+## Category picker
+
+The editor includes a category picker that browses the geo files on this machine and writes the `geosite:`, `geoip:` or `ext:` expression for you. In the form mode, the button on a `domain(...)` condition lists site categories (`geosite.dat`, `LoyalsoldierSite.dat`) and appends the chosen expression to that condition's arguments; on an `ip(...)` condition it lists IP categories (`geoip.dat`) and does the same. In the text mode, the **Geo categories** button in the header opens the same picker with Site/IP tabs and inserts the expression at the cursor.
+
+The file selector offers a fixed set of files: `geosite.dat` and `LoyalsoldierSite.dat` for domains, and `geoip.dat` for IP addresses. Categories from `LoyalsoldierSite.dat` are inserted as `ext:"LoyalsoldierSite.dat:gfw"` (with attributes, `ext:"LoyalsoldierSite.dat:apple@cn"`), because those names are not in `geosite.dat`.
+
+Category names can be searched, and site files can also be searched by domain text (at least two characters; results are grouped by domain and name the categories that contain it, and clicking a category previews it). Categories, entries and domain results are loaded page by page with **Load more**. The preview shows an entry's type where the file records one (substring, domain, full domain or regex) and the attributes present on a category. Clicking one or more attributes narrows the preview to entries that carry all of them (AND): `geosite:google@cn` requires `cn`, and `geosite:google@cn@ads` requires both. Attribute keys are lower-case and separated with `@`. A `!` in a geosite name such as `geolocation-!cn` or `category-ai-!cn` is a literal part of the category name; in a `geoip:` code a leading `!` is the core's reverse-match prefix and is not part of the name.
+
+The picker only reads the files in the asset directory; it does not download or replace them. A running core keeps the copy it loaded at startup, so after changing a file, restart the core (saving rules reloads a running core) before expecting the rules and the core to agree. A missing or unreadable file is shown with its error and its search stays disabled. **Update blocklist data** remains the download path for `LoyalsoldierSite.dat`.
+
+Current limits: only `geosite.dat`, `LoyalsoldierSite.dat` and `geoip.dat` are offered in the picker (other files must be written as `ext:` rules by hand); the picker does not look up which CIDR contains an address; and saving rules validates file and tag names, not attribute keys, so a hand-typed attribute the file does not carry saves but matches no entry.
+
 ## The editor
 
 The list mode edits each rule with a form; the text mode shows line numbers, colouring and a check per line. The reference beside the editor inserts examples at the cursor, and its **Templates** section holds complete rule sets for the common policies: insert one above your own rules, or replace the whole rule set with it. Rules are imported and exported as a text file.

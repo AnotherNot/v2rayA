@@ -16,12 +16,20 @@ import DialogHost from "@/components/hosts/DialogHost.vue";
 import en from "@/locales/en";
 import { useAppStore } from "@/stores/app";
 import RoutingA from "./RoutingA.vue";
+import GeoPicker from "./routingA/GeoPicker.vue";
 import RuleDialog from "./routingA/RuleDialog.vue";
 import { template } from "./routingA/template";
 import { russia } from "./routingA/russia";
 import { iran } from "./routingA/iran";
 
-const api = vi.hoisted(() => ({ getRoutingA: vi.fn(), putRoutingA: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getRoutingA: vi.fn(),
+  putRoutingA: vi.fn(),
+  getGeoAssets: vi.fn(),
+  getGeoTags: vi.fn(),
+  getGeoTag: vi.fn(),
+  getGeoDomains: vi.fn(),
+}));
 vi.mock("@/api", () => api);
 const rules = "default: direct\n# inbound(http, 8080)\n";
 const button = (wrapper: Pick<VueWrapper, "findAll">, label: string) =>
@@ -35,6 +43,71 @@ const textView = async (wrapper: VueWrapper) => {
 const respond = async (answer: boolean) => {
   closeDialog(dialogState.stack.at(-1)!.id, answer);
   await flushPromises();
+};
+const settle = async () => {
+  await flushPromises();
+  await flushPromises();
+};
+const mockGeo = () => {
+  api.getGeoAssets.mockResolvedValue({
+    assets: [
+      {
+        name: "geosite.dat",
+        kind: "site",
+        available: true,
+        size: 2294341,
+        mtime: "2026-09-28T20:34:24Z",
+        tags: 1542,
+        entries: 109702,
+      },
+      {
+        name: "LoyalsoldierSite.dat",
+        kind: "site",
+        available: true,
+        size: 11808089,
+        mtime: "2026-12-15T22:04:00Z",
+        tags: 1568,
+        entries: 544337,
+      },
+      {
+        name: "geoip.dat",
+        kind: "ip",
+        available: true,
+        size: 23330258,
+        mtime: "2026-09-28T20:34:23Z",
+        tags: 253,
+        entries: 1381586,
+      },
+    ],
+  });
+  api.getGeoTags.mockResolvedValue({
+    file: "geosite.dat",
+    kind: "site",
+    total: 1,
+    offset: 0,
+    limit: 50,
+    tags: [{ name: "GOOGLE", count: 964, attrs: ["ads", "cn"] }],
+  });
+  api.getGeoTag.mockResolvedValue({
+    file: "geosite.dat",
+    kind: "site",
+    tag: "GOOGLE",
+    count: 964,
+    filteredCount: 964,
+    attrs: { ads: 54, cn: 126 },
+    offset: 0,
+    limit: 50,
+    entries: [{ value: "www.google.com", type: "domain", attrs: ["cn"] }],
+  });
+  api.getGeoDomains.mockResolvedValue({
+    file: "geosite.dat",
+    kind: "site",
+    q: "",
+    total: 0,
+    offset: 0,
+    limit: 50,
+    matches: [],
+  });
 };
 const mountDialog = async () => {
   const wrapper = mountWithApp(RoutingA);
@@ -50,6 +123,14 @@ beforeEach(() => {
   localStorage.clear();
   api.getRoutingA.mockReset().mockResolvedValue({ routingA: rules });
   api.putRoutingA.mockReset().mockResolvedValue(null);
+  for (const fn of [
+    api.getGeoAssets,
+    api.getGeoTags,
+    api.getGeoTag,
+    api.getGeoDomains,
+  ])
+    fn.mockReset();
+  mockGeo();
 });
 afterEach(() => {
   closeAllDialogs();
@@ -217,6 +298,55 @@ describe("RoutingA dialog", () => {
       "domain(full: example.com) -> proxy",
     );
     expect(localStorage.getItem("routingA.view")).toBe("text");
+  });
+
+  test("inserts a geo category from the text view at the caret without switching views", async () => {
+    const wrapper = await mountDialog();
+    expect(
+      wrapper
+        .find(`button[aria-label="${en.routingA.geoPicker.open}"]`)
+        .exists(),
+    ).toBe(false);
+    const editor = await textView(wrapper);
+    editor.element.setSelectionRange(rules.length, rules.length);
+    const host = mountWithApp(DialogHost);
+    await settle();
+    const open = wrapper.get(
+      `button[aria-label="${en.routingA.geoPicker.open}"]`,
+    );
+    await open.trigger("click");
+    await settle();
+    const picker = host.getComponent(GeoPicker);
+    await settle();
+    await picker.get('[data-testid="geo-tag"]').trigger("click");
+    await settle();
+    await picker.get('[data-testid="geo-insert"]').trigger("click");
+    await settle();
+    expect(wrapper.get("textarea").element.value).toBe(
+      rules + "geosite:google",
+    );
+    expect(localStorage.getItem("routingA.view")).toBe("text");
+    expect(host.findComponent(GeoPicker).exists()).toBe(false);
+  });
+
+  test("disables the text view geo action while saving", async () => {
+    let finish!: (value: unknown) => void;
+    api.putRoutingA.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const wrapper = await mountDialog();
+    await textView(wrapper);
+    await button(wrapper, en.operations.save).trigger("click");
+    await Promise.resolve();
+    const action = wrapper.get(
+      `button[aria-label="${en.routingA.geoPicker.open}"]`,
+    );
+    expect(action.attributes("disabled")).toBeDefined();
+    finish(null);
+    await settle();
+    expect(action.attributes("disabled")).toBeUndefined();
   });
 
   test("exports exact text and imports only after confirmation", async () => {

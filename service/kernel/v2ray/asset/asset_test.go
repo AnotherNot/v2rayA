@@ -1,12 +1,16 @@
 package asset
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/adrg/xdg"
 )
 
 type assetTransport func(*http.Request) (*http.Response, error)
@@ -153,6 +157,67 @@ func TestDownloadWithNilClient(t *testing.T) {
 // A filename is what the core's loader opens: a path inside the asset
 // directory. A name that can leave it must be refused before the join, because
 // the relinking step replaces whatever sits at the resulting path.
+func TestLocateAssetReadsExistingFileWithoutLinks(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "geosite.dat")
+	if err := os.WriteFile(path, []byte("dat"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XRAY_LOCATION_ASSET", dir)
+	if got, err := LocateAsset("geosite.dat"); err != nil || got != path {
+		t.Fatalf("LocateAsset = %q, %v; want %q", got, err, path)
+	}
+	if _, err := LocateAsset("missing.dat"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing asset error = %v, want ErrNotExist", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "geoip.dat"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LocateAsset("geoip.dat"); err == nil {
+		t.Fatal("a directory was accepted as an asset")
+	}
+	for _, name := range []string{"", ".", "..", "../geosite.dat", "/etc/passwd"} {
+		if got, err := LocateAsset(name); err == nil {
+			t.Errorf("LocateAsset(%q) = %q, want an error", name, got)
+		}
+	}
+}
+
+// A read-side lookup must not create the runtime directory or link files into
+// it; GetV2rayLocationAsset does that as a side effect, and a GET endpoint
+// must not mutate the host.
+func TestLocateAssetDoesNotCreateRuntimeLinks(t *testing.T) {
+	dataHome := t.TempDir()
+	runtimeDir := t.TempDir()
+	t.Setenv("XRAY_LOCATION_ASSET", "")
+	t.Setenv("XDG_DATA_HOME", dataHome)
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+	assetDir := filepath.Join(dataHome, "v2raya")
+	if err := os.MkdirAll(assetDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(assetDir, "geosite.dat")
+	if err := os.WriteFile(path, []byte("dat"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LocateAsset("geosite.dat")
+	if err != nil || got != path {
+		t.Fatalf("LocateAsset = %q, %v; want %q", got, err, path)
+	}
+	entries, err := os.ReadDir(runtimeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("LocateAsset created entries in the runtime directory: %v", entries)
+	}
+	if _, err := os.Lstat(filepath.Join(runtimeDir, "v2raya")); !os.IsNotExist(err) {
+		t.Fatalf("runtime v2raya directory was created: %v", err)
+	}
+}
+
 func TestGetV2rayLocationAssetRefusesEscapingNames(t *testing.T) {
 	for _, name := range []string{"", ".", "..", "../x.dat", "../../etc/passwd", "/etc/passwd"} {
 		if got, err := GetV2rayLocationAsset(name); err == nil {
