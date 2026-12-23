@@ -170,6 +170,57 @@ describe("unified proxies page", () => {
       "vmess://north",
     );
   });
+  test("identical local nodes keep distinct keys and select and batch independently", async () => {
+    wrapper.unmount();
+    const response = fixture();
+    const base = response.touch.servers[0];
+    response.touch.servers.push(
+      { ...base, id: 3, name: "Twin", address: "twin.example:443" },
+      { ...base, id: 4, name: "Twin", address: "twin.example:443" },
+    );
+    response.touch.connectedServer = [
+      { id: 3, _type: "server", outbound: "media" },
+      { id: 4, _type: "server", outbound: "media" },
+    ];
+    vi.mocked(getTouch).mockImplementation(async () =>
+      structuredClone(response),
+    );
+    vi.mocked(putOutboundConnections).mockImplementation(
+      async ({ outbound, touches }) => {
+        response.touch.connectedServer = [
+          ...response.touch.connectedServer!.filter(
+            (w) => (w.outbound ?? "proxy") !== outbound,
+          ),
+          ...touches.map((w) => ({ ...w, outbound })),
+        ];
+        return structuredClone(response);
+      },
+    );
+    wrapper = mountWithApp(ProxiesView);
+    const store = useAppStore();
+    store.setOutbounds(["proxy", "media", "other"]);
+    store.outboundName = "media";
+    await flushPromises();
+    const twins = wrapper
+      .findAllComponents(NodeCard)
+      .filter((card) => card.props("row").name === "Twin");
+    expect(twins).toHaveLength(2);
+    expect(twins[0].vm.$.vnode.key).not.toBe(twins[1].vm.$.vnode.key);
+    await twins[0].getComponent(VCheckboxBtn).get("input").setValue(true);
+    expect(twins[0].props("checked")).toBe(true);
+    expect(twins[1].props("checked")).toBe(false);
+    expect(wrapper.get(".proxies__batch").text()).toContain("1 selected");
+    await button("Remove from proxy group").trigger("click");
+    await flushPromises();
+    await listItem("media").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await flushPromises();
+    expect(putOutboundConnections).toHaveBeenCalledWith({
+      outbound: "media",
+      touches: [{ id: 4, _type: "server" }],
+    });
+  });
   test("desktop batch remove lists only the selected nodes' groups and preserves other members", async () => {
     const north = wrapper.findAllComponents(NodeCard)[0];
     await north.getComponent(VCheckboxBtn).get("input").setValue(true);

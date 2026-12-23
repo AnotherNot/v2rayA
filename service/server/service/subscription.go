@@ -558,8 +558,8 @@ func SelectServersFromSubscription(index int, shouldDisconnect bool) error {
 		}
 		// Automation clears the auto-selected subscription before storing an
 		// update and repopulates the group immediately afterwards. Allow that
-		// internal refresh to pass even when RoutingA names the proxy group;
-		// the normal ReplaceOutboundConnections caller keeps the guard.
+		// internal refresh to pass even when active routing names the proxy
+		// group; the normal ReplaceOutboundConnections caller keeps the guards.
 		return replaceOutboundConnections(outbound, remaining, false)
 	}
 

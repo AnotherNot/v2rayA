@@ -541,20 +541,36 @@ describe("cross-group batch membership", () => {
     expect(groupNames(model, "media")).toEqual(["North", "West"]);
   });
 
-  test("local nodes with identical address, name and net share rowKey (pre-existing)", async () => {
+  test("identical local nodes have distinct rowKey and batch acts only on the selected twin", async () => {
     const model = getModel();
     const base = response.touch.servers[0];
     response.touch.servers.push(
       { ...base, id: 3, name: "Twin", address: "twin.example:443" },
       { ...base, id: 4, name: "Twin", address: "twin.example:443" },
     );
+    response.touch.connectedServer = [
+      { id: 3, _type: "server", outbound: "media" },
+      { id: 4, _type: "server", outbound: "media" },
+    ];
     await model.sync();
+    model.store.outbounds = ["proxy", "media", "other"];
     const twins = model.rows.value.filter((r) => r.name === "Twin");
-    expect(rowKey(twins[0])).toBe(rowKey(twins[1]));
+    expect(twins).toHaveLength(2);
+    expect(rowKey(twins[0])).not.toBe(rowKey(twins[1]));
     model.selectRow(twins[0], true);
-    expect(model.selected.value.filter((r) => r.name === "Twin")).toHaveLength(
-      2,
-    );
+    expect(model.selected.value.filter((r) => r.name === "Twin")).toEqual([
+      twins[0],
+    ]);
+    await model.batchMembership(false, "media");
+    expect(lastCall().outbound).toBe("media");
+    expect(lastCall().touches.map(whichKey)).toEqual(["server|4|"]);
+    expect(
+      groupMembers(
+        model.nodes.touch.value,
+        model.store.connectedServer,
+        "media",
+      ).map((r) => r.id),
+    ).toEqual([4]);
   });
 
   test("a rejected batch request clears busy, keeps the selection and shows the error", async () => {

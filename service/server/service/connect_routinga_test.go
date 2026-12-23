@@ -14,9 +14,21 @@ func TestDisconnectDefaultProxyRefusesBuiltInRoutingATemplateInRoutingMode(t *te
 	if err := configure.SetSetting(setting); err != nil {
 		t.Fatal(err)
 	}
-	member := configure.NodeRef{TYPE: configure.ServerType, ID: 1}
-	if err := configure.AddConnect(member); err != nil {
+	if err := configure.AddOutbound("keep"); err != nil {
 		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = configure.ClearConnects("keep")
+		_ = configure.RemoveOutbound("keep")
+	})
+	member := configure.NodeRef{TYPE: configure.ServerType, ID: 1}
+	for _, ref := range []configure.NodeRef{
+		member,
+		{TYPE: configure.ServerType, ID: 2, Outbound: "keep"},
+	} {
+		if err := configure.AddConnect(ref); err != nil {
+			t.Fatal(err)
+		}
 	}
 	err := Disconnect(member, false)
 	if err == nil || !strings.Contains(err.Error(), "proxy") || !strings.Contains(err.Error(), "default: proxy") {
@@ -25,12 +37,30 @@ func TestDisconnectDefaultProxyRefusesBuiltInRoutingATemplateInRoutingMode(t *te
 	if got := configure.GetConnectedServersByOutbound("proxy"); got == nil || got.Len() != 1 {
 		t.Fatalf("default proxy member was removed after rejected disconnect: %+v", got)
 	}
+	for _, mode := range []configure.RulePortMode{configure.AllowlistMode, configure.BlocklistMode} {
+		setting.RulePortMode = mode
+		if err := configure.SetSetting(setting); err != nil {
+			t.Fatal(err)
+		}
+		err := Disconnect(member, false)
+		if err == nil || !strings.Contains(err.Error(), "proxy") || !strings.Contains(err.Error(), string(mode)) {
+			t.Fatalf("%s disconnect error = %v, want active mode refusal", mode, err)
+		}
+		if got := configure.GetConnectedServersByOutbound("proxy"); got == nil || got.Len() != 1 {
+			t.Fatalf("%s removed default proxy member after rejection: %+v", mode, got)
+		}
+	}
+	// Deleting the last connected node stops the core instead of generating
+	// a template, so emptying proxy then is allowed.
+	if err := configure.ClearConnects("keep"); err != nil {
+		t.Fatal(err)
+	}
 	setting.RulePortMode = configure.AllowlistMode
 	if err := configure.SetSetting(setting); err != nil {
 		t.Fatal(err)
 	}
 	if err := Disconnect(member, false); err != nil {
-		t.Fatalf("disconnect outside RoutingA mode: %v", err)
+		t.Fatalf("disconnect of the last connected node: %v", err)
 	}
 }
 
@@ -96,6 +126,64 @@ func TestAutoSelectRefreshMayEmptyProxyReferencedByRoutingA(t *testing.T) {
 	}
 	if err := ReplaceOutboundConnections("proxy", nil); err == nil {
 		t.Fatal("public empty replace bypassed the RoutingA guard")
+	}
+}
+
+func TestReplaceOutboundConnectionsRefusesEmptyProxyInActiveTransparentModes(t *testing.T) {
+	useTestDB(t)
+	setting := configure.NewSetting()
+	setting.RulePortMode = configure.RoutingAMode
+	if err := configure.SetSetting(setting); err != nil {
+		t.Fatal(err)
+	}
+	var previous string
+	configure.GetRoutingARaw(&previous)
+	t.Cleanup(func() { _ = configure.SetRoutingA(&previous) })
+	rules := "default: direct"
+	if err := configure.SetRoutingA(&rules); err != nil {
+		t.Fatal(err)
+	}
+	if err := configure.AddOutbound("keep"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = configure.ClearConnects("keep")
+		_ = configure.RemoveOutbound("keep")
+	})
+	member := configure.NodeRef{TYPE: configure.ServerType, ID: 1, Outbound: "proxy"}
+	for _, ref := range []configure.NodeRef{
+		member,
+		{TYPE: configure.ServerType, ID: 2, Outbound: "keep"},
+	} {
+		if err := configure.AddConnect(ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, mode := range []configure.TransparentMode{
+		configure.TransparentProxy,
+		configure.TransparentAllowlist,
+		configure.TransparentBlocklist,
+	} {
+		setting.Transparent = mode
+		if err := configure.SetSetting(setting); err != nil {
+			t.Fatal(err)
+		}
+		err := ReplaceOutboundConnections("proxy", nil)
+		if err == nil || !strings.Contains(err.Error(), "proxy") || !strings.Contains(err.Error(), string(mode)) {
+			t.Fatalf("%s replace error = %v, want active transparent mode refusal", mode, err)
+		}
+		if got := configure.GetConnectedServersByOutbound("proxy"); got == nil || got.Len() != 1 {
+			t.Fatalf("%s emptied proxy after rejection: %+v", mode, got)
+		}
+	}
+	// Follow-rule transparent mode adds no proxy rule of its own, and the
+	// saved RoutingA rule names only direct, so an unreferenced proxy may go.
+	setting.Transparent = configure.TransparentFollowRule
+	if err := configure.SetSetting(setting); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReplaceOutboundConnections("proxy", nil); err != nil {
+		t.Fatalf("follow-rule transparent mode refused unreferenced proxy: %v", err)
 	}
 }
 

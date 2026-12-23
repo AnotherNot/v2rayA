@@ -1,35 +1,77 @@
 package v2ray
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/v2rayA/v2rayA/db/configure"
 )
 
-func TestTemplateWithEmptyProxyKeepsRulesNamingMissingProxy(t *testing.T) {
-	tmpl, err := NewTemplate([]serverInfo{socksInfo("work", "a")}, configure.NewSetting())
-	if err != nil {
-		t.Fatal(err)
-	}
-	names := tmpl.outNames()
-	if _, ok := names["proxy"]; ok {
-		t.Fatalf("empty proxy group was generated as an outbound: %+v", tmpl.Outbounds)
-	}
-	foundRule := false
+// assertRulesNameExistingOutbounds fails when a generated routing rule points
+// at a group or balancer that is absent from the generated outbounds. api-out
+// is the core API tag, carried by APIObject rather than Outbounds.
+func assertRulesNameExistingOutbounds(t *testing.T, tmpl *Template) {
+	t.Helper()
+	outbounds := tmpl.outNames()
+	outbounds["api-out"] = true
 	for _, rule := range tmpl.Routing.Rules {
-		if rule.OutboundTag == "proxy" {
-			foundRule = true
+		target := rule.OutboundTag
+		if target == "" {
+			target = rule.BalancerTag
 		}
-		if rule.Port == "0-65535" && rule.OutboundTag == "proxy" {
-			t.Fatalf("spare route still names the missing proxy outbound: %+v", rule)
+		if target == "" {
+			t.Fatalf("routing rule has no outbound target: %+v", rule)
 		}
-	}
-	if !foundRule {
-		t.Fatal("expected the allowlist rules naming proxy to remain")
+		if _, ok := outbounds[target]; !ok {
+			t.Fatalf("routing rule names absent outbound %q: %+v", target, rule)
+		}
 	}
 }
 
-func TestTemplateCustomInboundDirectToEmptyGroupNamesMissingOutbound(t *testing.T) {
+func TestTemplateActiveModesWithEmptyProxyOmitRulesNamingIt(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		mode    configure.RulePortMode
+		servers []serverInfo
+	}{
+		{"allowlist", configure.AllowlistMode, []serverInfo{socksInfo("work", "a")}},
+		{"blocklist", configure.BlocklistMode, []serverInfo{socksInfo("work", "a")}},
+		{"allowlist no servers", configure.AllowlistMode, nil},
+		{"blocklist no servers", configure.BlocklistMode, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setting := configure.NewSetting()
+			setting.RulePortMode = tc.mode
+			tmpl, err := NewTemplate(tc.servers, setting)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := tmpl.outNames()["proxy"]; ok {
+				t.Fatalf("empty proxy group was generated as an outbound: %+v", tmpl.Outbounds)
+			}
+			assertRulesNameExistingOutbounds(t, tmpl)
+			for _, rule := range tmpl.Routing.Rules {
+				if rule.OutboundTag == "proxy" || rule.BalancerTag == "proxy" {
+					t.Fatalf("%s template still routes to the missing proxy group: %+v", tc.mode, rule)
+				}
+				if rule.Port == "0-65535" && rule.OutboundTag == "proxy" {
+					t.Fatalf("spare route still names the missing proxy outbound: %+v", rule)
+				}
+			}
+			if tc.mode == configure.AllowlistMode {
+				for _, rule := range tmpl.Routing.Rules {
+					for _, domain := range rule.Domain {
+						if domain == "geosite:google" {
+							t.Fatalf("allowlist rule for %q survived without proxy: %+v", domain, rule)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestTemplateCustomInboundDirectToEmptyGroupOmitsMissingOutboundRule(t *testing.T) {
 	withPorts(t)
 	previous := configure.GetCustomInbounds()
 	t.Cleanup(func() { _ = configure.SetCustomInbounds(previous) })
@@ -38,23 +80,36 @@ func TestTemplateCustomInboundDirectToEmptyGroupNamesMissingOutbound(t *testing.
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	tmpl, err := NewTemplate([]serverInfo{socksInfo("proxy", "a")}, configure.NewSetting())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := tmpl.outNames()["work"]; ok {
-		t.Fatalf("empty work group was generated: %+v", tmpl.Outbounds)
-	}
-	found := false
-	for _, rule := range tmpl.Routing.Rules {
-		if rule.OutboundTag == "work" {
-			found = true
-		}
-		if rule.BalancerTag == "work" {
-			t.Fatalf("direct inbound rule was converted to a missing balancer: %+v", rule)
-		}
-	}
-	if !found {
-		t.Fatal("custom inbound direct rule did not name the empty outbound group")
+	for _, tc := range []struct {
+		name    string
+		servers []serverInfo
+		want    bool
+	}{
+		{"empty group", []serverInfo{socksInfo("proxy", "a")}, false},
+		{"populated group", []serverInfo{socksInfo("proxy", "a"), socksInfo("work", "b")}, true},
+	} {
+		t.Run(fmt.Sprintf("%s/want=%v", tc.name, tc.want), func(t *testing.T) {
+			tmpl, err := NewTemplate(tc.servers, configure.NewSetting())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want {
+				if _, ok := tmpl.outNames()["work"]; !ok {
+					t.Fatalf("populated work group was not generated: %+v", tmpl.Outbounds)
+				}
+			} else if _, ok := tmpl.outNames()["work"]; ok {
+				t.Fatalf("empty work group was generated: %+v", tmpl.Outbounds)
+			}
+			assertRulesNameExistingOutbounds(t, tmpl)
+			found := false
+			for _, rule := range tmpl.Routing.Rules {
+				if rule.OutboundTag == "work" || rule.BalancerTag == "work" {
+					found = true
+				}
+			}
+			if found != tc.want {
+				t.Fatalf("custom inbound direct rule present = %v, want %v: %+v", found, tc.want, tmpl.Routing.Rules)
+			}
+		})
 	}
 }

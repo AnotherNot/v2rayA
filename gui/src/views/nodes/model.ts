@@ -40,11 +40,18 @@ export function whichKey(w: Which): string {
   return `${w._type}|${w.id}|${w._type === "subscriptionServer" ? w.sub : ""}`;
 }
 
-/** rowKey identifies a row across refreshes: a subscription update reorders nodes and reuses ids, so the key is what the row points at. */
+/**
+ * rowKey identifies a row across refreshes. A subscription update reorders
+ * its nodes and reuses their ids, so a subscription row keys on what it
+ * points at. A local node's id is stable, so including it keeps two local
+ * nodes with identical details distinct rows.
+ */
 export function rowKey(row: Selectable): string {
   if (row._type === "subscription")
     return `subscription|${row.id}|${row.address}`;
   const r = row as Row;
+  if (r._type === "server")
+    return `${r._type}|${r.id}|${r.sub ?? -1}|${r.address}|${r.name}|${r.net}`;
   return `${r._type}|${r.sub ?? -1}|${r.address}|${r.name}|${r.net}`;
 }
 
