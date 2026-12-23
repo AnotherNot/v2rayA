@@ -101,13 +101,29 @@ async function settle() {
   await flushPromises();
   await flushPromises();
 }
-async function mountPicker(kind: "any" | "site" | "ip" = "any") {
-  const wrapper = mountWithApp(GeoPicker, { props: { kind } });
+async function mountPicker(
+  kind: "any" | "site" | "ip" = "any",
+  extra: { allowedFiles?: string[]; allowAttrs?: boolean } = {},
+) {
+  const wrapper = mountWithApp(GeoPicker, {
+    props: { kind, ...extra },
+  });
   await settle();
   return wrapper;
 }
 const button = (wrapper: Pick<VueWrapper, "findAll">, label: string) =>
   wrapper.findAll("button").find((item) => item.text() === label)!;
+const tagRow = (wrapper: Pick<VueWrapper, "findAll">, name: string) =>
+  wrapper
+    .findAll('[data-testid="geo-tag"]')
+    .find((item) => item.text().includes(name))!;
+const selectedChip = (
+  wrapper: Pick<VueWrapper, "findAll">,
+  expression: string,
+) =>
+  wrapper
+    .findAll('[data-testid="geo-selected-chip"]')
+    .find((item) => item.text().includes(expression))!;
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
@@ -549,6 +565,352 @@ describe("GeoPicker", () => {
     );
     await wrapper.get('[data-testid="geo-cancel"]').trigger("click");
     expect(wrapper.emitted("close")).toEqual([[]]);
+  });
+
+  test("marks categories across pages and searches, shows chips and inserts the list", async () => {
+    api.getGeoTags.mockImplementation(
+      async ({ q, offset = 0 }: { q?: string; offset?: number }) => {
+        if (q)
+          return {
+            file: "geosite.dat",
+            kind: "site",
+            total: 1,
+            offset: 0,
+            limit: 50,
+            tags: [{ name: "GAMMA", count: 3 }],
+          };
+        if (offset === 0)
+          return {
+            file: "geosite.dat",
+            kind: "site",
+            total: 3,
+            offset: 0,
+            limit: 50,
+            tags: [
+              { name: "ALPHA", count: 1 },
+              { name: "BETA", count: 2 },
+            ],
+          };
+        return {
+          file: "geosite.dat",
+          kind: "site",
+          total: 3,
+          offset,
+          limit: 50,
+          tags: [{ name: "GAMMA", count: 3 }],
+        };
+      },
+    );
+    clipboard.copyText.mockResolvedValue(undefined);
+    const wrapper = await mountPicker("site");
+    await tagRow(wrapper, "ALPHA").trigger("click");
+    await settle();
+    await tagRow(wrapper, "BETA").trigger("click");
+    await settle();
+    expect(wrapper.findAll('[data-testid="geo-selected-chip"]')).toHaveLength(
+      2,
+    );
+    expect(wrapper.get('[data-testid="geo-selected-count"]').text()).toBe(
+      "2 selected",
+    );
+    await wrapper.get('[data-testid="geo-tags-more"]').trigger("click");
+    await settle();
+    await tagRow(wrapper, "GAMMA").trigger("click");
+    await settle();
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:alpha, geosite:beta, geosite:gamma",
+    );
+    // Clicking an already marked row previews it without adding a duplicate.
+    await tagRow(wrapper, "ALPHA").trigger("click");
+    await settle();
+    expect(wrapper.findAll('[data-testid="geo-selected-chip"]')).toHaveLength(
+      3,
+    );
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await wrapper.get('[data-testid="geo-search"] input').setValue("gam");
+    await vi.advanceTimersByTimeAsync(200);
+    vi.useRealTimers();
+    await settle();
+    expect(wrapper.findAll('[data-testid="geo-tag"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-testid="geo-selected-chip"]')).toHaveLength(
+      3,
+    );
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:alpha, geosite:beta, geosite:gamma",
+    );
+
+    await wrapper.get('[data-testid="geo-copy"]').trigger("click");
+    await settle();
+    expect(clipboard.copyText).toHaveBeenCalledWith(
+      "geosite:alpha, geosite:beta, geosite:gamma",
+    );
+
+    await wrapper.get('[data-testid="geo-insert"]').trigger("click");
+    const google = {
+      kind: "site",
+      file: "geosite.dat",
+      tag: "ALPHA",
+      attrs: [],
+      expression: "geosite:alpha",
+    };
+    const beta = {
+      kind: "site",
+      file: "geosite.dat",
+      tag: "BETA",
+      attrs: [],
+      expression: "geosite:beta",
+    };
+    const gamma = {
+      kind: "site",
+      file: "geosite.dat",
+      tag: "GAMMA",
+      attrs: [],
+      expression: "geosite:gamma",
+    };
+    expect(wrapper.emitted("close")).toEqual([
+      [{ ...google, selections: [google, beta, gamma] }],
+    ]);
+  });
+
+  test("toggles checkboxes, removes chips, keeps stable order and clears the selection", async () => {
+    api.getGeoTags.mockResolvedValue({
+      file: "geosite.dat",
+      kind: "site",
+      total: 3,
+      offset: 0,
+      limit: 50,
+      tags: [
+        { name: "ALPHA", count: 1 },
+        { name: "BETA", count: 2 },
+        { name: "GAMMA", count: 3 },
+      ],
+    });
+    const wrapper = await mountPicker("site");
+    await tagRow(wrapper, "ALPHA").trigger("click");
+    await settle();
+    await tagRow(wrapper, "BETA").trigger("click");
+    await settle();
+    await tagRow(wrapper, "GAMMA").trigger("click");
+    await settle();
+
+    const checkboxes = () =>
+      wrapper
+        .findAll('[data-testid="geo-tag-check"]')
+        .map((item) => item.find("input").element as HTMLInputElement);
+    expect(checkboxes().map((input) => input.checked)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    await tagRow(wrapper, "GAMMA")
+      .find('[data-testid="geo-tag-check"]')
+      .trigger("click");
+    await settle();
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:alpha, geosite:beta",
+    );
+    await tagRow(wrapper, "GAMMA")
+      .find('[data-testid="geo-tag-check"]')
+      .trigger("click");
+    await settle();
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:alpha, geosite:beta, geosite:gamma",
+    );
+
+    await selectedChip(wrapper, "geosite:alpha")
+      .get('[data-testid="geo-selected-remove"]')
+      .trigger("click");
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:beta, geosite:gamma",
+    );
+    await tagRow(wrapper, "ALPHA").trigger("click");
+    await settle();
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:beta, geosite:gamma, geosite:alpha",
+    );
+
+    await wrapper.get('[data-testid="geo-selected-clear"]').trigger("click");
+    expect(wrapper.find('[data-testid="geo-selected"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="geo-expression"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="geo-insert"]').attributes("disabled"),
+    ).toBeDefined();
+    await wrapper.get('[data-testid="geo-cancel"]').trigger("click");
+    expect(wrapper.emitted("close")).toEqual([[]]);
+  });
+
+  test("offers every file and attributes by default", async () => {
+    const wrapper = await mountPicker("site");
+    const items = wrapper.findComponent(VSelect).props("items") as {
+      title: string;
+    }[];
+    expect(items.map((item) => item.title)).toEqual([
+      "geosite.dat",
+      "LoyalsoldierSite.dat",
+    ]);
+    await tagRow(wrapper, "GOOGLE").trigger("click");
+    await settle();
+    expect(
+      wrapper.findAll('[data-testid="geo-attr-chip"]').length,
+    ).toBeGreaterThan(0);
+    expect(wrapper.findAll(".geo-tag-list__attrs")).toHaveLength(1);
+  });
+
+  test("restricts files and hides attributes when the caller disables them", async () => {
+    const wrapper = await mountPicker("any", {
+      allowedFiles: ["geosite.dat"],
+      allowAttrs: false,
+    });
+    const items = wrapper.findComponent(VSelect).props("items") as {
+      title: string;
+    }[];
+    expect(items.map((item) => item.title)).toEqual(["geosite.dat"]);
+    expect(
+      button(wrapper, en.routingA.geoPicker.ip).attributes("disabled"),
+    ).toBeDefined();
+    expect(api.getGeoTags).toHaveBeenCalledWith(
+      expect.objectContaining({ file: "geosite.dat" }),
+    );
+    await tagRow(wrapper, "GOOGLE").trigger("click");
+    await settle();
+    expect(wrapper.findAll('[data-testid="geo-attr-chip"]')).toHaveLength(0);
+    expect(wrapper.findAll(".geo-tag-list__attrs")).toHaveLength(0);
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:google",
+    );
+    await wrapper.get('[data-testid="geo-insert"]').trigger("click");
+    expect(wrapper.emitted("close")).toEqual([
+      [
+        {
+          kind: "site",
+          file: "geosite.dat",
+          tag: "GOOGLE",
+          attrs: [],
+          expression: "geosite:google",
+        },
+      ],
+    ]);
+  });
+
+  test("shows a missing allowed file without offering excluded files", async () => {
+    api.getGeoAssets.mockResolvedValue({
+      assets: [
+        {
+          ...ALL_ASSETS[0],
+          available: false,
+          errorCode: "GEO_ASSET_MISSING",
+        },
+        ALL_ASSETS[1],
+        ALL_ASSETS[2],
+      ],
+    });
+    const wrapper = await mountPicker("site", {
+      allowedFiles: ["geosite.dat"],
+      allowAttrs: false,
+    });
+    expect(api.getGeoTags).not.toHaveBeenCalled();
+    const items = wrapper.findComponent(VSelect).props("items") as {
+      title: string;
+    }[];
+    expect(items.map((item) => item.title)).toEqual(["geosite.dat"]);
+    expect(wrapper.get('[data-testid="geo-asset-error"]').text()).toContain(
+      "Geo file geosite.dat is missing.",
+    );
+    expect(
+      wrapper.get('[data-testid="geo-insert"]').attributes("disabled"),
+    ).toBeDefined();
+    expect(
+      wrapper.get('[data-testid="geo-search"] input').attributes("disabled"),
+    ).toBeDefined();
+  });
+
+  test("keeps attributes per marked category without applying them to another", async () => {
+    api.getGeoTags.mockResolvedValue({
+      file: "geosite.dat",
+      kind: "site",
+      total: 2,
+      offset: 0,
+      limit: 50,
+      tags: [
+        { name: "GOOGLE", count: 964, attrs: ["ads", "cn"] },
+        { name: "APPLE", count: 1785, attrs: ["ads", "cn"] },
+      ],
+    });
+    api.getGeoTag.mockImplementation(
+      async ({ file, name }: { file: string; name: string }) => ({
+        file,
+        kind: "site",
+        tag: name,
+        count: 100,
+        filteredCount: 1,
+        attrs: { "!cn": 7, ads: 54, cn: 126 },
+        offset: 0,
+        limit: 50,
+        entries: [{ value: `${name.toLowerCase()}.example`, type: "domain" }],
+      }),
+    );
+    const wrapper = await mountPicker("site");
+    await tagRow(wrapper, "GOOGLE").trigger("click");
+    await settle();
+    const attrChip = (label: string) =>
+      wrapper
+        .findAll('[data-testid="geo-attr-chip"]')
+        .find((item) => item.text().startsWith(label))!;
+    await attrChip("cn:").trigger("click");
+    await settle();
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:google@cn",
+    );
+
+    await tagRow(wrapper, "APPLE").trigger("click");
+    await settle();
+    expect(api.getGeoTag).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "APPLE", attr: undefined }),
+    );
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:google@cn, geosite:apple",
+    );
+    expect(
+      wrapper
+        .findAll('[data-testid="geo-attr-chip"]')
+        .filter((item) => item.attributes("aria-pressed") === "true"),
+    ).toHaveLength(0);
+    await attrChip("ads:").trigger("click");
+    await settle();
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:google@cn, geosite:apple@ads",
+    );
+
+    await tagRow(wrapper, "GOOGLE").trigger("click");
+    await settle();
+    expect(api.getGeoTag).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "GOOGLE", attr: "cn" }),
+    );
+    expect(attrChip("cn:").attributes("aria-pressed")).toBe("true");
+    expect(attrChip("ads:").attributes("aria-pressed")).toBe("false");
+    expect(wrapper.get('[data-testid="geo-expression"]').text()).toBe(
+      "geosite:google@cn, geosite:apple@ads",
+    );
+
+    await wrapper.get('[data-testid="geo-insert"]').trigger("click");
+    const google = {
+      kind: "site",
+      file: "geosite.dat",
+      tag: "GOOGLE",
+      attrs: ["cn"],
+      expression: "geosite:google@cn",
+    };
+    const apple = {
+      kind: "site",
+      file: "geosite.dat",
+      tag: "APPLE",
+      attrs: ["ads"],
+      expression: "geosite:apple@ads",
+    };
+    expect(wrapper.emitted("close")).toEqual([
+      [{ ...google, selections: [google, apple] }],
+    ]);
   });
 
   test("ignores stale tag responses and cancels the search timer on unmount", async () => {

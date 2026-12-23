@@ -3,7 +3,11 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { mdiDeleteOutline, mdiTagSearchOutline } from "@mdi/js";
 import { useDialog } from "@/composables";
-import { appendArgument, type GeoSelection } from "./geo";
+import {
+  appendArguments,
+  selectionExpressions,
+  type GeoSelection,
+} from "./geo";
 import GeoPicker from "./GeoPicker.vue";
 import { splitOutside, type Entry } from "./rules";
 
@@ -25,7 +29,7 @@ async function chooseCategory(condition: { fn: string; args: string }) {
     { width: 760 },
   ).result;
   if (!selection) return;
-  const next = appendArgument(condition.args, selection.expression);
+  const next = appendArguments(condition.args, selectionExpressions(selection));
   if (next !== null) condition.args = next;
 }
 const conditions = ref(
