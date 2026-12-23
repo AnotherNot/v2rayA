@@ -19,7 +19,7 @@ const sections = computed(() => [
     description: t("routingA.reference.domain.description"),
     examples: [
       "domain(full: example.com, domain: example.org) -> proxy",
-      "domain(contains: example, regexp: '.*\\.example\\.net') -> proxy",
+      "domain(regexp: '(^|\\.)example\\.net$') -> proxy",
       "domain(geosite: cn) -> direct",
     ],
   },

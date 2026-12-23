@@ -688,7 +688,7 @@ export default {
       domain: {
         title: "Domains",
         description:
-          "Match an exact domain with full, a domain and its subdomains with domain, or text with contains and regexp. Use geosite for a domain list; one call can contain several entries.",
+          "full matches one exact host; domain matches a domain and its subdomains; several entries in one call are OR. contains and bare values match a literal substring; regexp is an unanchored RE2 pattern, so anchor it as (^{'|'}\\.)example\\.com$ to match a domain and its subdomains. Separate lines are checked in order and the first match wins; geosite selects a category.",
       },
       ip: {
         title: "IP addresses",
@@ -703,7 +703,7 @@ export default {
       outbound: {
         title: "Outbounds",
         description:
-          "Built-in outbounds are proxy, direct and block; default selects the fallback. Define a named SOCKS or HTTP outbound with optional user and pass.",
+          "Built-in outbounds are proxy, direct and block; default sets the fallback and is always applied last, even if written first (without default, unmatched traffic uses the first proxy group). Define a named SOCKS or HTTP outbound with optional user and pass.",
       },
     },
     inboundDeprecated:

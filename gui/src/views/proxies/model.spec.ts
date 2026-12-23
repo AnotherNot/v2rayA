@@ -10,8 +10,9 @@ import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import { mountWithApp } from "@/test/mount";
 import { groupMembers, useProxies } from "./model";
+import { rowKey, sameWhich, whichKey, whichOf } from "../nodes/model";
 import { fixture } from "./fixture";
-import { noticeState } from "@/composables/useNotify";
+import { closeAllNotices, noticeState } from "@/composables/useNotify";
 
 const api = vi.hoisted(() => ({
   getTouch: vi.fn(),
@@ -216,6 +217,25 @@ describe("proxy node management", () => {
     expect(model.inUse("media")?.name).toBe("North");
     expect(model.inUse("other")).toBeNull();
   });
+  test("lists the selected nodes' groups in the app bar's order and nothing when none is selected", () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const [north, south, west, east] = model.rows.value;
+    expect(model.removableGroups.value).toEqual([]);
+    model.selectRow(north, true);
+    expect(model.removableGroups.value).toEqual(["media"]);
+    model.selectRow(west, true);
+    expect(model.removableGroups.value).toEqual(["media"]);
+    model.selectRow(south, true);
+    model.selectRow(east, true);
+    expect(model.removableGroups.value).toEqual(["proxy", "media", "other"]);
+    model.selectRow(north, false);
+    model.selectRow(west, false);
+    model.selectRow(south, false);
+    expect(model.removableGroups.value).toEqual(["proxy"]);
+    model.selectRow(east, false);
+    expect(model.removableGroups.value).toEqual([]);
+  });
   test("leaving the group in view clears the batch selection", async () => {
     const model = getModel();
     model.selectAll(true);
@@ -352,5 +372,300 @@ describe("proxy node management", () => {
     model.query.value = "";
     expect(model.selected.value.map((r) => r.name)).toEqual(["South"]);
     expect(model.allSelected.value).toBe(false);
+  });
+});
+
+describe("cross-group batch membership", () => {
+  const groupNames = (model: ReturnType<typeof useProxies>, group: string) =>
+    groupMembers(
+      model.nodes.touch.value,
+      model.store.connectedServer,
+      group,
+    ).map((r) => r.name);
+  const lastCall = () =>
+    api.putOutboundConnections.mock.calls.at(-1)![0] as {
+      outbound: string;
+      touches: Which[];
+    };
+
+  test("removes selected members from one group and leaves other groups and unselected members untouched", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const [north, south] = model.rows.value;
+    model.selectRow(north, true);
+    model.selectRow(south, true);
+    expect(model.removableGroups.value).toEqual(["media", "other"]);
+
+    await model.batchMembership(false, "media");
+    expect(lastCall().outbound).toBe("media");
+    expect(lastCall().touches.map(whichKey)).toEqual([
+      "subscriptionServer|1|0",
+    ]);
+    expect(groupNames(model, "media")).toEqual(["West"]);
+    expect(groupNames(model, "other")).toEqual(["South"]);
+    expect(groupNames(model, "proxy")).toEqual(["East"]);
+    expect(model.removableGroups.value).toEqual(["other"]);
+
+    await model.batchMembership(false, "other");
+    expect(groupNames(model, "other")).toEqual([]);
+    expect(groupNames(model, "media")).toEqual(["West"]);
+    expect(model.removableGroups.value).toEqual([]);
+    expect(api.putOutboundConnections).toHaveBeenCalledTimes(2);
+  });
+
+  test("removing a node in several groups touches only that group and adding a third keeps the rest", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const [north, south] = model.rows.value;
+    await model.setMembership(north, "other", true);
+    expect(model.memberGroups(north)).toEqual(["media", "other"]);
+
+    model.selectRow(north, true);
+    await model.batchMembership(false, "media");
+    expect(model.memberGroups(north)).toEqual(["other"]);
+    expect(groupNames(model, "media")).toEqual(["West"]);
+    expect(groupNames(model, "other")).toEqual(["South", "North"]);
+
+    model.selectRow(north, false);
+    model.selectRow(south, true);
+    await model.batchMembership(false, "other");
+    expect(model.memberGroups(north)).toEqual(["other"]);
+    expect(model.memberGroups(south)).toEqual([]);
+    expect(groupNames(model, "other")).toEqual(["North"]);
+
+    await model.setMembership(north, "proxy", true);
+    await model.setMembership(north, "media", true);
+    expect(model.memberGroups(north)).toEqual(["proxy", "media", "other"]);
+  });
+
+  test("mixed add skips existing members, appends new ones and keeps their other groups", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const [north, south] = model.rows.value;
+    model.selectRow(north, true);
+    model.selectRow(south, true);
+    await model.batchMembership(true, "media");
+    expect(lastCall().outbound).toBe("media");
+    expect(lastCall().touches.map(whichKey)).toEqual([
+      "server|1|",
+      "subscriptionServer|1|0",
+      "server|2|",
+    ]);
+    expect(groupNames(model, "media")).toEqual(["North", "West", "South"]);
+    expect(groupNames(model, "other")).toEqual(["South"]);
+    expect(groupNames(model, "proxy")).toEqual(["East"]);
+    expect(model.memberGroups(south)).toEqual(["media", "other"]);
+  });
+
+  test("selecting only ungrouped nodes or nothing hides remove groups and issues no PUT", async () => {
+    const model = getModel();
+    response.touch.servers.push({
+      ...response.touch.servers[0],
+      id: 3,
+      name: "Plain",
+      address: "plain.example:443",
+    });
+    await model.sync();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const plain = model.rows.value.find((r) => r.name === "Plain")!;
+    model.selectRow(plain, true);
+    expect(model.removableGroups.value).toEqual([]);
+    await model.batchMembership(false, "media");
+    expect(api.putOutboundConnections).not.toHaveBeenCalled();
+
+    model.selectRow(plain, false);
+    await model.batchMembership(true, "media");
+    await model.batchMembership(false, "media");
+    expect(api.putOutboundConnections).not.toHaveBeenCalled();
+  });
+
+  test("adding all-selected already-member nodes or removing from a group none belongs to issues no PUT", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const [north, west] = [model.rows.value[0], model.rows.value[2]];
+    model.selectRow(north, true);
+    model.selectRow(west, true);
+    await model.batchMembership(true, "media");
+    await model.batchMembership(false, "proxy");
+    expect(api.putOutboundConnections).not.toHaveBeenCalled();
+
+    // a stale selection after the menu opened must not PUT either
+    model.selectRow(north, false);
+    model.selectRow(west, false);
+    model.selectRow(model.rows.value[1], true);
+    await model.batchMembership(false, "media");
+    expect(api.putOutboundConnections).not.toHaveBeenCalled();
+
+    await model.batchMembership(true, "proxy");
+    expect(api.putOutboundConnections).toHaveBeenCalledTimes(1);
+  });
+
+  test("batch removal acts only on the listed selection after a search filter", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    model.selectAll(true);
+    model.query.value = "North";
+    expect(model.selected.value.map((r) => r.name)).toEqual(["North"]);
+    await model.batchMembership(false, "media");
+    expect(lastCall().touches.map(whichKey)).toEqual([
+      "subscriptionServer|1|0",
+    ]);
+    expect(groupNames(model, "media")).toEqual(["West"]);
+    expect(groupNames(model, "other")).toEqual(["South"]);
+  });
+
+  test("same numeric ids in local and subscription rows stay distinct during batch removal", async () => {
+    const model = getModel();
+    response.touch.connectedServer = [
+      { id: 1, _type: "server", outbound: "media" },
+      { id: 1, _type: "subscriptionServer", sub: 0, outbound: "media" },
+      { id: 1, _type: "subscriptionServer", sub: 1, outbound: "media" },
+    ];
+    await model.sync();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const [north, west, east] = [
+      model.rows.value[0],
+      model.rows.value[2],
+      model.rows.value[3],
+    ];
+    expect(whichKey(whichOf(north))).not.toBe(whichKey(whichOf(west)));
+    expect(whichKey(whichOf(west))).not.toBe(whichKey(whichOf(east)));
+    expect(sameWhich(whichOf(west), whichOf(east))).toBe(false);
+
+    model.selectRow(east, true);
+    await model.batchMembership(false, "media");
+    expect(lastCall().touches.map(whichKey)).toEqual([
+      "server|1|",
+      "subscriptionServer|1|0",
+    ]);
+    expect(groupNames(model, "media")).toEqual(["North", "West"]);
+  });
+
+  test("local nodes with identical address, name and net share rowKey (pre-existing)", async () => {
+    const model = getModel();
+    const base = response.touch.servers[0];
+    response.touch.servers.push(
+      { ...base, id: 3, name: "Twin", address: "twin.example:443" },
+      { ...base, id: 4, name: "Twin", address: "twin.example:443" },
+    );
+    await model.sync();
+    const twins = model.rows.value.filter((r) => r.name === "Twin");
+    expect(rowKey(twins[0])).toBe(rowKey(twins[1]));
+    model.selectRow(twins[0], true);
+    expect(model.selected.value.filter((r) => r.name === "Twin")).toHaveLength(
+      2,
+    );
+  });
+
+  test("a rejected batch request clears busy, keeps the selection and shows the error", async () => {
+    const model = getModel();
+    closeAllNotices();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const north = model.rows.value[0];
+    model.selectRow(north, true);
+    api.putOutboundConnections.mockRejectedValueOnce(
+      new Error('outbound group "media" is used by RoutingA rules'),
+    );
+    await model.batchMembership(false, "media");
+    expect(model.busy.value).toBe(false);
+    expect(noticeState.current?.kind).toBe("warning");
+    expect(noticeState.current?.text).toContain("RoutingA");
+    expect(model.selected.value.map((r) => r.name)).toEqual(["North"]);
+    expect(groupNames(model, "media")).toEqual(["North", "West"]);
+  });
+
+  test("a second batch action while one is in flight is ignored", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const north = model.rows.value[0];
+    model.selectRow(north, true);
+    let release = () => {};
+    api.putOutboundConnections.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(structuredClone(response));
+        }),
+    );
+    const first = model.batchMembership(false, "media");
+    expect(model.busy.value).toBe(true);
+    await model.batchMembership(false, "media");
+    expect(api.putOutboundConnections).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    expect(model.busy.value).toBe(false);
+  });
+
+  test("a failed-only selection batches just the failed listed nodes", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    const [north, south, west, east] = model.rows.value;
+    north.pingLatency = "TIMEOUT";
+    south.pingLatency = "20ms";
+    west.pingLatency = "TIMEOUT";
+    east.pingLatency = "TIMEOUT";
+    model.selectFailed();
+    expect(model.selected.value.map((r) => r.name)).toEqual([
+      "North",
+      "West",
+      "East",
+    ]);
+    expect(model.removableGroups.value).toEqual(["proxy", "media"]);
+    await model.batchMembership(false, "media");
+    expect(lastCall().outbound).toBe("media");
+    expect(lastCall().touches).toEqual([]);
+    expect(groupNames(model, "media")).toEqual([]);
+    expect(groupNames(model, "proxy")).toEqual(["East"]);
+    expect(groupNames(model, "other")).toEqual(["South"]);
+  });
+
+  test("groups not in the app bar are ignored by the batch menu", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    response.touch.connectedServer!.push({
+      id: 1,
+      _type: "subscriptionServer",
+      sub: 1,
+      outbound: "ghost",
+    });
+    await model.sync();
+    const east = model.rows.value[3];
+    expect(model.memberGroups(east)).toEqual(["proxy"]);
+    model.selectRow(east, true);
+    expect(model.removableGroups.value).toEqual(["proxy"]);
+  });
+
+  test("removing the pinned member drops the in-use mark without leaving a stale row", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "media", "other"];
+    response.touch.connectedServer![0] = {
+      ...response.touch.connectedServer![0],
+      selected: true,
+    };
+    await model.sync();
+    const north = model.rows.value[0];
+    expect(model.preferred.value?.name).toBe("North");
+    model.selectRow(north, true);
+    await model.batchMembership(false, "media");
+    expect(model.preferred.value).toBeNull();
+    expect(model.inUse("media")).toBeNull();
+    expect(model.memberGroups(north)).toEqual([]);
+    expect(groupNames(model, "media")).toEqual(["West"]);
+  });
+
+  test("group names are matched exactly in the app bar order", async () => {
+    const model = getModel();
+    model.store.outbounds = ["proxy", "MiXeD", "media"];
+    response.touch.connectedServer!.push({
+      id: 2,
+      _type: "server",
+      outbound: "MiXeD",
+    });
+    await model.sync();
+    model.selectRow(model.rows.value[1], true);
+    expect(model.removableGroups.value).toEqual(["MiXeD"]);
+    await model.batchMembership(false, "MiXeD");
+    expect(lastCall().outbound).toBe("MiXeD");
+    expect(groupNames(model, "other")).toEqual(["South"]);
+    expect(groupNames(model, "miXed")).toEqual([]);
   });
 });

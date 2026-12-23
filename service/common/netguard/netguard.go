@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -168,6 +169,33 @@ type targetAddrs struct {
 	addrs []netip.Addr
 }
 
+// reconcileHTTP2 keeps a cloned transport's TLS ALPN and HTTP/2 state in
+// agreement. Transport.Clone copies TLSClientConfig.NextProtos, including
+// the h2 entry the source transport added when it enabled HTTP/2, but a
+// transport with a custom TLS config or dialer does not enable HTTP/2 unless
+// ForceAttemptHTTP2 is set, leaving the clone negotiating h2 it cannot speak.
+func reconcileHTTP2(tr *http.Transport) {
+	if tr.TLSClientConfig == nil || !slices.Contains(tr.TLSClientConfig.NextProtos, "h2") {
+		return
+	}
+	dropH2 := func() {
+		tr.TLSClientConfig.NextProtos = slices.DeleteFunc(tr.TLSClientConfig.NextProtos, func(proto string) bool { return proto == "h2" })
+	}
+	if tr.TLSNextProto != nil {
+		if tr.TLSNextProto["h2"] == nil {
+			dropH2()
+		}
+		return
+	}
+	if tr.Protocols != nil {
+		if !tr.Protocols.HTTP2() {
+			dropH2()
+		}
+		return
+	}
+	tr.ForceAttemptHTTP2 = true
+}
+
 func (t guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if AllowPrivate() {
 		return t.base.RoundTrip(req)
@@ -244,6 +272,7 @@ func WrapClientWithLookup(c *http.Client, lookup LookupNetIP) *http.Client {
 	}
 	if tr, ok := base.(*http.Transport); ok {
 		tr = tr.Clone()
+		reconcileHTTP2(tr)
 		dial := tr.DialContext
 		if dial == nil {
 			dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}

@@ -4,7 +4,7 @@ RoutingA زبان قوانین v2rayA است. **تنظیمات → قوانین 
 
 ## نحو
 
-در هر خط یک قانون بنویسید: شرط‌ها با `&&` به هم وصل می‌شوند و سپس `->` و یک خروجی می‌آید. قوانین از بالا به پایین تطبیق داده می‌شوند و اولین تطبیق اعمال می‌شود؛ `default:` خروجی هر ترافیکی را مشخص می‌کند که با هیچ قانونی تطبیق نداشته باشد. خطی که با `#` شروع شود، توضیح است. v2rayA چند قانون خودش را پیش از این قوانین قرار می‌دهد: نشانی سرورهای پروکسی و سرویس اعلان Apple مستقیم می‌روند و شرط `inboundTag(...)` جای محدودهٔ ورودی معمول قانون را می‌گیرد.
+در هر خط یک قانون بنویسید: شرط‌ها با `&&` به هم وصل می‌شوند و سپس `->` و یک خروجی می‌آید. قوانین از بالا به پایین تطبیق داده می‌شوند و اولین تطبیق اعمال می‌شود؛ ورودی‌های درون یک شرط رابطهٔ «یا» دارند، مثلاً `domain(full: a.com, domain: b.org)` هر یک از این دو میزبان را تطبیق می‌دهد. `default:` خروجی هر ترافیکی را مشخص می‌کند که با هیچ قانونی تطبیق نداشته باشد؛ v2rayA همیشه آن را در پایان و به‌عنوان قانون فراگیر قرار می‌دهد، هر جای متن که نوشته شده باشد. اگر خط `default:` نباشد، ترافیک بی‌تطبیق به اولین گروه پروکسی (معمولاً `proxy`) می‌رود. خطی که با `#` شروع شود، توضیح است. v2rayA چند قانون خودش را پیش از این قوانین قرار می‌دهد: نشانی سرورهای پروکسی و سرویس اعلان Apple مستقیم می‌روند و شرط `inboundTag(...)` جای محدودهٔ ورودی معمول قانون را می‌گیرد.
 
 ```
 default: proxy
@@ -13,9 +13,11 @@ domain(geosite:cn) -> direct
 ip(geoip:private, geoip:cn) -> direct
 ```
 
+تطبیق دامنه روی نام میزبان انجام می‌شود: `domain:` دامنه و زیردامنه‌هایش را تطبیق می‌دهد، `full:` یک میزبان دقیق را، `contains:` و مقدار بدون پیشوند یک زیررشتهٔ عینی در هر جای نام میزبان را، و `regexp:` از نحو RE2 در Go با تطبیق جزئی (بدون لنگر) استفاده می‌کند — برای تطبیق یک دامنه و زیردامنه‌هایش آن را مانند `(^|\.)example\.com$` لنگر بزنید؛ `.*\.example\.net` دامنهٔ اصلی `example.net` را تطبیق نمی‌دهد.
+
 | شرط               | موارد تطبیق                                                                                                                                                                         |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain(...)`     | `domain:` دامنه و زیردامنه‌هایش، `full:` تطبیق دقیق، `regexp:`، `geosite:<category>`، `ext:"file.dat:tag"`؛ مقدار بدون پیشوند مانند `example.com` به‌صورت زیررشته تطبیق داده می‌شود |
+| `domain(...)`     | `domain:` دامنه و زیردامنه‌هایش، `full:` میزبان دقیق، `contains:` یا مقدار بدون پیشوند زیررشتهٔ عینی، `regexp:` الگوی RE2، `geosite:<category>`، `ext:"file.dat:tag"`؛ چند ورودی با «یا» تطبیق داده می‌شوند |
 | `ip(...)`         | یک نشانی، یک CIDR (IPv6 را در گیومه بگذارید: `ip("2001:db8::/32")`)، `geoip:<code>`، `ext:"file.dat:tag"`                                                                           |
 | `port(...)`       | پورت‌ها و بازه‌های پورت مقصد، `port(80, 443, 1000-2000)`                                                                                                                            |
 | `sourcePort(...)` | پورت‌های مبدأ                                                                                                                                                                       |
@@ -36,7 +38,7 @@ domain(domain: corp.example) -> office
 
 ## دسته‌ها
 
-دسته‌های `geosite:` از [domain-list-community](https://github.com/v2fly/domain-list-community) متعلق به v2fly و کدهای `geoip:` از [v2fly/geoip](https://github.com/v2fly/geoip) می‌آیند؛ v2rayA در اولین راه‌اندازی هر فایلی را که موجود نباشد بارگیری می‌کند؛ بستهٔ نصب ممکن است نسخهٔ تهیه‌شدهٔ خودش را همراه داشته باشد. موارد پرکاربرد: `geosite:cn`، `geosite:geolocation-!cn`، `geosite:private`، `geosite:category-ads-all`، `geosite:greatfire`، `geosite:netflix`، `geosite:youtube`، `geosite:telegram`، `geosite:openai`؛ `geoip:cn`، `geoip:private` و کدهای کشورها. ویژگی، دسته را محدودتر می‌کند: `geosite:apple@cn`، `geosite:category-games@cn`.
+دسته‌های `geosite:` از [domain-list-community](https://github.com/v2fly/domain-list-community) متعلق به v2fly و کدهای `geoip:` از [v2fly/geoip](https://github.com/v2fly/geoip) می‌آیند؛ v2rayA در اولین راه‌اندازی هر فایلی را که موجود نباشد بارگیری می‌کند؛ بستهٔ نصب ممکن است نسخهٔ تهیه‌شدهٔ خودش را همراه داشته باشد. موارد پرکاربرد: `geosite:cn`، `geosite:geolocation-!cn`، `geosite:category-ai-!cn`، `geosite:private`، `geosite:category-ads-all`، `geosite:greatfire`، `geosite:netflix`، `geosite:youtube`، `geosite:telegram`، `geosite:openai`؛ `geoip:cn`، `geoip:private` و کدهای کشورها. علامت `!` در نام‌هایی مانند `geosite:geolocation-!cn` و `geosite:category-ai-!cn` بخشی از نام دسته است، نه نقیض. ویژگی، دسته را محدودتر می‌کند: `geosite:apple@cn`، `geosite:category-games@cn`.
 
 نام‌هایی که فقط در نسخه‌های تهیه‌شده توسط Loyalsoldier وجود دارند (`gfw`، `apple-cn`، `google-cn`، `geoip:telegram`)، در این فایل‌ها نیستند؛ هسته آن‌ها را با خطای `illegal domain rule` یا `illegal ip rule` رد می‌کند. **به‌روزرسانی داده blocklist** آن نسخه را (از `v2rayA/dist-v2ray-rules-dat`) با نام `LoyalsoldierSite.dat` بارگیری می‌کند؛ سپس قوانین می‌توانند با `domain(ext:"LoyalsoldierSite.dat:gfw")` از آن استفاده کنند.
 

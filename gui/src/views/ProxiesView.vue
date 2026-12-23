@@ -45,6 +45,7 @@ const {
   selected,
   allSelected,
   canDelete,
+  removableGroups,
   preferred,
   sync,
 } = model;
@@ -248,16 +249,26 @@ onMounted(sync);
                     />
                     <v-divider class="my-1" />
                   </template>
-                  <template v-for="add in [true, false]" :key="String(add)">
+                  <v-list-subheader>{{
+                    t("proxies.addToGroup")
+                  }}</v-list-subheader>
+                  <v-list-item
+                    v-for="g in store.outbounds"
+                    :key="g"
+                    :title="g"
+                    class="ps-8"
+                    @click="model.batchMembership(true, g)"
+                  />
+                  <template v-if="removableGroups.length">
                     <v-list-subheader>{{
-                      t(add ? "proxies.addToGroup" : "proxies.removeFromGroup")
+                      t("proxies.removeFromGroup")
                     }}</v-list-subheader>
                     <v-list-item
-                      v-for="g in store.outbounds"
+                      v-for="g in removableGroups"
                       :key="g"
                       :title="g"
                       class="ps-8"
-                      @click="model.batchMembership(add, g)"
+                      @click="model.batchMembership(false, g)"
                     />
                   </template>
                   <v-divider class="my-1" />
@@ -287,20 +298,14 @@ onMounted(sync);
                 </v-list>
               </v-menu>
               <template v-else>
-                <v-menu v-for="add in [true, false]" :key="String(add)">
+                <v-menu>
                   <template #activator="{ props: menu }">
                     <v-btn
                       v-bind="menu"
                       variant="text"
                       :append-icon="mdiChevronDown"
                       :disabled="disabled"
-                      >{{
-                        t(
-                          add
-                            ? "proxies.addToGroup"
-                            : "proxies.removeFromGroup",
-                        )
-                      }}</v-btn
+                      >{{ t("proxies.addToGroup") }}</v-btn
                     >
                   </template>
                   <v-list density="compact" min-width="200">
@@ -308,7 +313,26 @@ onMounted(sync);
                       v-for="g in store.outbounds"
                       :key="g"
                       :title="g"
-                      @click="model.batchMembership(add, g)"
+                      @click="model.batchMembership(true, g)"
+                    />
+                  </v-list>
+                </v-menu>
+                <v-menu>
+                  <template #activator="{ props: menu }">
+                    <v-btn
+                      v-bind="menu"
+                      variant="text"
+                      :append-icon="mdiChevronDown"
+                      :disabled="disabled || !removableGroups.length"
+                      >{{ t("proxies.removeFromGroup") }}</v-btn
+                    >
+                  </template>
+                  <v-list density="compact" min-width="200">
+                    <v-list-item
+                      v-for="g in removableGroups"
+                      :key="g"
+                      :title="g"
+                      @click="model.batchMembership(false, g)"
                     />
                   </v-list>
                 </v-menu>

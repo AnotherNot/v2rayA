@@ -665,7 +665,7 @@ export default {
       domain: {
         title: "域名",
         description:
-          "full 精确匹配域名，domain 匹配域名及其子域名，contains 和 regexp 分别匹配文本和正则表达式。geosite 使用域名列表，一次调用可包含多个条目。",
+          "full 匹配确切的主机名，domain 匹配域名及其子域名；一次调用中的多个条目为“或”。contains 和不带前缀的值按字面子串匹配；regexp 是不锚定的 RE2 正则，要匹配域名及其子域名请写成 (^{'|'}\\.)example\\.com$。规则按行依次匹配，首条匹配的规则生效；geosite 选择类别。",
       },
       ip: {
         title: "IP 地址",
@@ -680,7 +680,7 @@ export default {
       outbound: {
         title: "出口",
         description:
-          "内置出口为 proxy、direct 和 block，default 指定未匹配规则时的出口。可定义命名的 SOCKS 或 HTTP 出口，user 和 pass 为可选认证参数。",
+          "内置出口为 proxy、direct 和 block，default 指定未匹配规则时的出口，并且无论写在哪里都会最后生效（未写 default 时，未匹配的流量走第一个代理分组）。可定义命名的 SOCKS 或 HTTP 出口，user 和 pass 为可选认证参数。",
       },
     },
     inboundDeprecated:

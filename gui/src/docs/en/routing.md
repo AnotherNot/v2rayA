@@ -4,7 +4,7 @@ RoutingA is the rule language of v2rayA. **Settings → RoutingA** opens the edi
 
 ## Syntax
 
-One rule per line: conditions, joined with `&&`, then `->` and an outbound. Rules match from top to bottom and the first match wins; `default:` names the outbound for everything unmatched. A line starting with `#` is a comment. v2rayA puts a few rules of its own in front: the proxy servers' addresses and Apple's push service go direct, and an `inboundTag(...)` condition replaces the rule's usual inbound scope.
+One rule per line: conditions, joined with `&&`, then `->` and an outbound. Rules match from top to bottom and the first match wins, while entries inside one condition are OR-ed: `domain(full: a.com, domain: b.org)` matches either host. `default:` names the outbound for everything unmatched; v2rayA always places it last as the catch-all, wherever the line appears in the text. Without a `default:` line, unmatched traffic goes to the first proxy group (normally `proxy`). A line starting with `#` is a comment. v2rayA puts a few rules of its own in front: the proxy servers' addresses and Apple's push service go direct, and an `inboundTag(...)` condition replaces the rule's usual inbound scope.
 
 ```
 default: proxy
@@ -13,9 +13,11 @@ domain(geosite:cn) -> direct
 ip(geoip:private, geoip:cn) -> direct
 ```
 
+Domain matching compares the hostname: `domain:` matches the domain and its subdomains, `full:` matches one exact host, `contains:` and a bare value match a literal substring anywhere in the hostname, and `regexp:` uses Go's RE2 syntax with a partial (unanchored) match — anchor it as `(^|\.)example\.com$` to match a domain and its subdomains; `.*\.example\.net` does not match the apex `example.net`.
+
 | Condition         | Matches                                                                                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `domain(...)`     | `domain:` the domain and its subdomains, `full:` exact, `regexp:`, `geosite:<category>`, `ext:"file.dat:tag"`; a bare value such as `example.com` matches as a substring |
+| `domain(...)`     | `domain:` the domain and its subdomains, `full:` the exact host, `contains:` or a bare value a literal substring, `regexp:` a Go RE2 pattern, `geosite:<category>`, `ext:"file.dat:tag"`; several entries are OR |
 | `ip(...)`         | an address, a CIDR (quote IPv6: `ip("2001:db8::/32")`), `geoip:<code>`, `ext:"file.dat:tag"`                                                                             |
 | `port(...)`       | destination ports and ranges, `port(80, 443, 1000-2000)`                                                                                                                 |
 | `sourcePort(...)` | source ports                                                                                                                                                             |
@@ -36,7 +38,7 @@ domain(domain: corp.example) -> office
 
 ## Categories
 
-`geosite:` categories come from the v2fly [domain-list-community](https://github.com/v2fly/domain-list-community) and `geoip:` codes from [v2fly/geoip](https://github.com/v2fly/geoip); v2rayA downloads whichever file is missing on first start, a package may ship its own build. Frequently used: `geosite:cn`, `geosite:geolocation-!cn`, `geosite:private`, `geosite:category-ads-all`, `geosite:greatfire`, `geosite:netflix`, `geosite:youtube`, `geosite:telegram`, `geosite:openai`; `geoip:cn`, `geoip:private` and the country codes. An attribute narrows a category: `geosite:apple@cn`, `geosite:category-games@cn`.
+`geosite:` categories come from the v2fly [domain-list-community](https://github.com/v2fly/domain-list-community) and `geoip:` codes from [v2fly/geoip](https://github.com/v2fly/geoip); v2rayA downloads whichever file is missing on first start, a package may ship its own build. Frequently used: `geosite:cn`, `geosite:geolocation-!cn`, `geosite:category-ai-!cn`, `geosite:private`, `geosite:category-ads-all`, `geosite:greatfire`, `geosite:netflix`, `geosite:youtube`, `geosite:telegram`, `geosite:openai`; `geoip:cn`, `geoip:private` and the country codes. The `!` in names such as `geosite:geolocation-!cn` and `geosite:category-ai-!cn` is part of the category name, not negation. An attribute narrows a category: `geosite:apple@cn`, `geosite:category-games@cn`.
 
 Names that exist only in Loyalsoldier's builds (`gfw`, `apple-cn`, `google-cn`, `geoip:telegram`) are not in these files; the core refuses them with `illegal domain rule` or `illegal ip rule`. **Update blocklist data** downloads that build (from `v2rayA/dist-v2ray-rules-dat`) as `LoyalsoldierSite.dat`, and rules can then use it as `domain(ext:"LoyalsoldierSite.dat:gfw")`.
 

@@ -4,7 +4,7 @@ RoutingA는 v2rayA의 규칙 언어입니다. **설정 → RoutingA**에서 편�
 
 ## 문법
 
-한 줄에 규칙 하나를 작성합니다. 조건을 `&&`로 연결한 뒤 `->`와 아웃바운드를 적습니다. 규칙은 위에서 아래로 검사하며 처음 일치하는 규칙이 적용됩니다. `default:`는 어떤 규칙에도 일치하지 않는 트래픽의 아웃바운드를 지정합니다. `#`으로 시작하는 줄은 주석입니다. v2rayA는 자체 규칙 몇 개를 앞에 추가합니다. 프록시 서버 주소와 Apple 푸시 서비스에는 직접 연결하며, `inboundTag(...)` 조건은 규칙의 일반적인 인바운드 적용 범위를 대체합니다.
+한 줄에 규칙 하나를 작성합니다. 조건을 `&&`로 연결한 뒤 `->`와 아웃바운드를 적습니다. 규칙은 위에서 아래로 검사하며 처음 일치하는 규칙이 적용되고, 한 조건 안의 여러 항목은 OR로 처리됩니다. 예를 들어 `domain(full: a.com, domain: b.org)`는 두 호스트 중 하나에 일치합니다. `default:`는 어떤 규칙에도 일치하지 않는 트래픽의 아웃바운드를 지정합니다. v2rayA는 이 줄이 텍스트의 어디에 있든 항상 마지막에 전체 포괄 규칙으로 넣습니다. `default:` 줄이 없으면 일치하지 않은 트래픽은 첫 번째 프록시 그룹(보통 `proxy`)으로 갑니다. `#`으로 시작하는 줄은 주석입니다. v2rayA는 자체 규칙 몇 개를 앞에 추가합니다. 프록시 서버 주소와 Apple 푸시 서비스에는 직접 연결하며, `inboundTag(...)` 조건은 규칙의 일반적인 인바운드 적용 범위를 대체합니다.
 
 ```
 default: proxy
@@ -13,9 +13,11 @@ domain(geosite:cn) -> direct
 ip(geoip:private, geoip:cn) -> direct
 ```
 
+도메인 일치는 호스트 이름을 대상으로 합니다. `domain:`은 해당 도메인과 하위 도메인, `full:`은 정확히 그 호스트 하나, `contains:`와 접두사 없는 값은 호스트 이름 어디든 그대로 포함된 리터럴 부분 문자열, `regexp:`는 Go의 RE2 문법으로 부분 일치(앵커 없음)합니다 — 도메인과 하위 도메인을 맞추려면 `(^|\.)example\.com$`처럼 앵커를 붙이세요. `.*\.example\.net`은 루트 도메인 `example.net`과 일치하지 않습니다.
+
 | 조건              | 일치 대상                                                                                                                                                                                    |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain(...)`     | `domain:`은 도메인과 하위 도메인, `full:`은 정확히 일치하는 도메인, `regexp:`, `geosite:<category>`, `ext:"file.dat:tag"`. `example.com`처럼 접두사 없는 값은 부분 문자열로 일치 여부를 판단 |
+| `domain(...)`     | `domain:`은 도메인과 하위 도메인, `full:`은 정확한 호스트, `contains:` 또는 접두사 없는 값은 리터럴 부분 문자열, `regexp:`는 Go RE2 패턴, `geosite:<category>`, `ext:"file.dat:tag"`; 여러 항목은 OR |
 | `ip(...)`         | 주소, CIDR(IPv6는 따옴표로 묶음: `ip("2001:db8::/32")`), `geoip:<code>`, `ext:"file.dat:tag"`                                                                                                |
 | `port(...)`       | 목적지 포트와 범위, `port(80, 443, 1000-2000)`                                                                                                                                               |
 | `sourcePort(...)` | 출발지 포트                                                                                                                                                                                  |
@@ -36,7 +38,7 @@ domain(domain: corp.example) -> office
 
 ## 카테고리
 
-`geosite:` 카테고리는 v2fly의 [domain-list-community](https://github.com/v2fly/domain-list-community)에서, `geoip:` 코드는 [v2fly/geoip](https://github.com/v2fly/geoip)에서 가져옵니다. v2rayA는 처음 시작할 때 없는 파일을 다운로드하며, 패키지에서 자체 빌드를 제공할 수도 있습니다. 자주 사용하는 항목은 `geosite:cn`, `geosite:geolocation-!cn`, `geosite:private`, `geosite:category-ads-all`, `geosite:greatfire`, `geosite:netflix`, `geosite:youtube`, `geosite:telegram`, `geosite:openai`, `geoip:cn`, `geoip:private`, 국가 코드입니다. 속성으로 카테고리 범위를 좁힐 수 있습니다: `geosite:apple@cn`, `geosite:category-games@cn`.
+`geosite:` 카테고리는 v2fly의 [domain-list-community](https://github.com/v2fly/domain-list-community)에서, `geoip:` 코드는 [v2fly/geoip](https://github.com/v2fly/geoip)에서 가져옵니다. v2rayA는 처음 시작할 때 없는 파일을 다운로드하며, 패키지에서 자체 빌드를 제공할 수도 있습니다. 자주 사용하는 항목은 `geosite:cn`, `geosite:geolocation-!cn`, `geosite:category-ai-!cn`, `geosite:private`, `geosite:category-ads-all`, `geosite:greatfire`, `geosite:netflix`, `geosite:youtube`, `geosite:telegram`, `geosite:openai`, `geoip:cn`, `geoip:private`, 국가 코드입니다. `geosite:geolocation-!cn`, `geosite:category-ai-!cn` 같은 이름의 `!`는 부정이 아니라 범주 이름의 일부입니다. 속성으로 카테고리 범위를 좁힐 수 있습니다: `geosite:apple@cn`, `geosite:category-games@cn`.
 
 Loyalsoldier 빌드에만 있는 이름(`gfw`, `apple-cn`, `google-cn`, `geoip:telegram`)은 이 파일들에 없습니다. 코어는 `illegal domain rule` 또는 `illegal ip rule` 오류로 해당 이름을 거부합니다. **blocklist 데이터 업데이트**는 해당 빌드를 `v2rayA/dist-v2ray-rules-dat`에서 `LoyalsoldierSite.dat`로 다운로드합니다. 이후 규칙에서 `domain(ext:"LoyalsoldierSite.dat:gfw")`로 사용할 수 있습니다.
 
