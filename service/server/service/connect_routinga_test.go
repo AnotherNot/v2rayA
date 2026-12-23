@@ -132,14 +132,11 @@ func TestAutoSelectRefreshMayEmptyProxyReferencedByRoutingA(t *testing.T) {
 
 func TestReplaceOutboundConnectionsRefusesEmptyProxyInActiveTransparentModes(t *testing.T) {
 	useTestDB(t)
-	env := conf.GetEnvironmentConfig()
-	previousEnv := *env
-	t.Cleanup(func() { *env = previousEnv })
-	// Lite mode disables tproxy/redirect; force an active transparent-proxy
-	// environment so the test exercises the same path on root and non-root.
-	env.Lite = false
 	setting := configure.NewSetting()
 	setting.RulePortMode = configure.RoutingAMode
+	// system_proxy stays active in both root and lite mode, unlike tproxy and
+	// redirect which lite mode disables.
+	setting.TransparentType = configure.TransparentSystemProxy
 	if err := configure.SetSetting(setting); err != nil {
 		t.Fatal(err)
 	}
