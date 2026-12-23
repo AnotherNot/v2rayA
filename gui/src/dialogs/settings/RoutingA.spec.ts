@@ -329,6 +329,46 @@ describe("RoutingA dialog", () => {
     expect(host.findComponent(GeoPicker).exists()).toBe(false);
   });
 
+  test("inserts several geo categories comma-separated at the caret in the text view", async () => {
+    const wrapper = await mountDialog();
+    const editor = await textView(wrapper);
+    const text = "default: direct\ndomain() -> proxy\n";
+    await editor.setValue(text);
+    const caret = text.indexOf("(") + 1;
+    editor.element.setSelectionRange(caret, caret);
+    const host = mountWithApp(DialogHost);
+    await settle();
+    api.getGeoTags.mockResolvedValue({
+      file: "geosite.dat",
+      kind: "site",
+      total: 2,
+      offset: 0,
+      limit: 50,
+      tags: [
+        { name: "GOOGLE", count: 964 },
+        { name: "APPLE", count: 1785 },
+      ],
+    });
+    await wrapper
+      .get(`button[aria-label="${en.routingA.geoPicker.open}"]`)
+      .trigger("click");
+    await settle();
+    const picker = host.getComponent(GeoPicker);
+    await settle();
+    const rows = () => picker.findAll('[data-testid="geo-tag"]');
+    await rows()[0].trigger("click");
+    await settle();
+    await rows()[1].trigger("click");
+    await settle();
+    await picker.get('[data-testid="geo-insert"]').trigger("click");
+    await settle();
+    expect(wrapper.get("textarea").element.value).toBe(
+      "default: direct\ndomain(geosite:google, geosite:apple) -> proxy\n",
+    );
+    expect(localStorage.getItem("routingA.view")).toBe("text");
+    expect(host.findComponent(GeoPicker).exists()).toBe(false);
+  });
+
   test("disables the text view geo action while saving", async () => {
     let finish!: (value: unknown) => void;
     api.putRoutingA.mockReturnValue(

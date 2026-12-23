@@ -4,11 +4,15 @@ import { useI18n } from "vue-i18n";
 import type { GeoTagResponse } from "@/api/types";
 
 defineOptions({ name: "GeoTagPreview" });
-const props = defineProps<{
-  page: GeoTagResponse | null;
-  selectedAttrs: string[];
-  loading?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    page: GeoTagResponse | null;
+    selectedAttrs: string[];
+    loading?: boolean;
+    allowAttrs?: boolean;
+  }>(),
+  { allowAttrs: true },
+);
 const emit = defineEmits<{ "toggle-attr": [attr: string]; more: [] }>();
 const { t } = useI18n();
 const attrs = computed(() => Object.keys(props.page?.attrs ?? {}).sort());
@@ -57,7 +61,7 @@ function typeLabel(type: string) {
           }}
         </span>
       </header>
-      <div v-if="attrs.length" class="geo-tag-preview__attrs">
+      <div v-if="allowAttrs && attrs.length" class="geo-tag-preview__attrs">
         <span class="geo-tag-preview__label md3-label-medium">{{
           t("routingA.geoPicker.attrs")
         }}</span>
@@ -120,14 +124,16 @@ function typeLabel(type: string) {
               <v-chip v-if="entry.type" size="x-small" label variant="tonal">{{
                 typeLabel(entry.type)
               }}</v-chip>
-              <v-chip
-                v-for="attr in entry.attrs ?? []"
-                :key="attr"
-                size="x-small"
-                label
-                variant="outlined"
-                >{{ attr }}</v-chip
-              >
+              <template v-if="allowAttrs">
+                <v-chip
+                  v-for="attr in entry.attrs ?? []"
+                  :key="attr"
+                  size="x-small"
+                  label
+                  variant="outlined"
+                  >{{ attr }}</v-chip
+                >
+              </template>
             </span>
           </div>
         </v-list-item>

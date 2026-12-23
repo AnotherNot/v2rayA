@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
-import { mdiContentCopy, mdiMagnify } from "@mdi/js";
+import { mdiClose, mdiContentCopy, mdiMagnify } from "@mdi/js";
 import { getGeoAssets, getGeoDomains, getGeoTags, getGeoTag } from "@/api";
 import type {
   GeoAsset,
   GeoDomainsResponse,
   GeoKind,
   GeoSelection,
+  GeoSelectionItem,
   GeoTag,
   GeoTagResponse,
 } from "@/api/types";
@@ -17,13 +18,25 @@ import { useNotify } from "@/composables";
 import GeoDomainResults from "./GeoDomainResults.vue";
 import GeoTagList from "./GeoTagList.vue";
 import GeoTagPreview from "./GeoTagPreview.vue";
-import { geoExpression } from "./geo";
+import { geoExpression, normalizeAttrs } from "./geo";
 
 defineOptions({ name: "GeoPicker" });
 type PickerKind = "any" | GeoKind;
-const props = withDefaults(defineProps<{ kind?: PickerKind }>(), {
-  kind: "any",
-});
+interface PickedGeo extends GeoSelectionItem {
+  key: string;
+}
+const props = withDefaults(
+  defineProps<{
+    kind?: PickerKind;
+    allowedFiles?: string[];
+    allowAttrs?: boolean;
+  }>(),
+  {
+    kind: "any",
+    allowedFiles: undefined,
+    allowAttrs: true,
+  },
+);
 const emit = defineEmits<{ close: [selection?: GeoSelection] }>();
 const { t, te } = useI18n();
 const notify = useNotify();
@@ -38,7 +51,10 @@ const SEARCH_DEBOUNCE = 200;
 const COPIED_TIMEOUT = 1500;
 
 function filesFor(kind: GeoKind): string[] {
-  return kind === "site" ? SITE_FILES : IP_FILES;
+  const names = kind === "site" ? SITE_FILES : IP_FILES;
+  return props.allowedFiles
+    ? names.filter((name) => props.allowedFiles!.includes(name))
+    : names;
 }
 function kindForFile(file: string): GeoKind {
   const found = assets.value.find((asset) => asset.name === file);
@@ -55,6 +71,7 @@ const mode = ref<"tags" | "domains">("tags");
 const q = ref("");
 const selectedTag = ref<string | null>(null);
 const selectedAttrs = ref<string[]>([]);
+const selectedItems = ref<PickedGeo[]>([]);
 const tags = ref<GeoTag[]>([]);
 const tagTotal = ref(0);
 const tagLoading = ref(false);
@@ -88,6 +105,8 @@ const selectedAsset = computed(() => {
 const available = computed(() => !!selectedAsset.value?.available);
 const kindOfActive = computed<GeoKind>(() => kindForFile(activeFile.value));
 const isSite = computed(() => kindOfActive.value === "site");
+const hasSiteFiles = computed(() => filesFor("site").length > 0);
+const hasIpFiles = computed(() => filesFor("ip").length > 0);
 const fileItems = computed(() =>
   filesFor(activeKind.value).map((name) => {
     const item = assetFor(name, activeKind.value);
@@ -142,16 +161,22 @@ const searchPlaceholder = computed(() =>
 const currentError = computed(() =>
   mode.value === "tags" ? listError.value : domainError.value,
 );
-const expression = computed(() => {
-  if (!selectedTag.value || !activeFile.value) return "";
-  return geoExpression(
-    activeFile.value,
-    kindOfActive.value,
-    selectedTag.value,
-    selectedAttrs.value,
-  );
-});
-const canInsert = computed(() => !!selectedTag.value && available.value);
+const selectedNames = computed(() =>
+  selectedItems.value
+    .filter((item) => item.file === activeFile.value)
+    .map((item) => item.tag.toLowerCase()),
+);
+const expression = computed(() =>
+  selectedItems.value.map((item) => item.expression).join(", "),
+);
+const canInsert = computed(
+  () =>
+    available.value &&
+    selectedItems.value.length > 0 &&
+    selectedItems.value.every(
+      (item) => assetFor(item.file, item.kind).available,
+    ),
+);
 const canMoreDomains = computed(
   () =>
     mode.value === "domains" &&
@@ -178,9 +203,66 @@ function clearCopyTimer() {
     copyTimer = undefined;
   }
 }
+function itemKey(file: string, tag: string) {
+  return `${file}\u0000${tag.toLowerCase()}`;
+}
+function findItem(file: string, tag: string) {
+  const key = itemKey(file, tag);
+  return selectedItems.value.find((item) => item.key === key);
+}
+function buildItem(
+  kind: GeoKind,
+  file: string,
+  tag: string,
+  attrs: string[],
+): GeoSelectionItem {
+  const list = props.allowAttrs ? normalizeAttrs(attrs) : [];
+  return {
+    kind,
+    file,
+    tag,
+    attrs: list,
+    expression: geoExpression(file, kind, tag, list),
+  };
+}
+function addSelected(tag: string, attrs: string[]) {
+  const file = activeFile.value;
+  if (!file || !available.value) return;
+  const existing = findItem(file, tag);
+  const next = buildItem(kindOfActive.value, file, tag, attrs);
+  if (existing) {
+    selectedItems.value = selectedItems.value.map((item) =>
+      item.key === existing.key
+        ? { ...item, attrs: next.attrs, expression: next.expression }
+        : item,
+    );
+    return;
+  }
+  selectedItems.value = [
+    ...selectedItems.value,
+    { key: itemKey(file, tag), ...next },
+  ];
+}
+function updateSelectedAttrs(attrs: string[]) {
+  if (!props.allowAttrs || !selectedTag.value || !activeFile.value) return;
+  const item = findItem(activeFile.value, selectedTag.value);
+  if (!item) return;
+  const next = buildItem(item.kind, item.file, item.tag, attrs);
+  selectedItems.value = selectedItems.value.map((entry) =>
+    entry.key === item.key
+      ? { ...entry, attrs: next.attrs, expression: next.expression }
+      : entry,
+  );
+}
+function removeSelected(key: string) {
+  selectedItems.value = selectedItems.value.filter((item) => item.key !== key);
+}
+function clearSelected() {
+  selectedItems.value = [];
+}
 function pickFile(kind: GeoKind): string {
   const names = filesFor(kind);
-  return names.find((name) => assetFor(name, kind).available) ?? names[0];
+  return names.find((name) => assetFor(name, kind).available) ?? names[0] ?? "";
 }
 function cancelTags() {
   tagSeq++;
@@ -221,10 +303,12 @@ function initializeSelection() {
   let kind: GeoKind = "site";
   if (props.kind === "site" || props.kind === "ip") kind = props.kind;
   else {
-    const siteAvailable = SITE_FILES.some(
+    const siteAvailable = filesFor("site").some(
       (name) => assetFor(name, "site").available,
     );
-    const ipAvailable = IP_FILES.some((name) => assetFor(name, "ip").available);
+    const ipAvailable = filesFor("ip").some(
+      (name) => assetFor(name, "ip").available,
+    );
     kind = siteAvailable || !ipAvailable ? "site" : "ip";
   }
   activeKind.value = kind;
@@ -380,6 +464,7 @@ function selectKind(value: unknown) {
   if (value !== "site" && value !== "ip") return;
   const kind: GeoKind = value;
   if (props.kind !== "any" || kind === activeKind.value) return;
+  if (!filesFor(kind).length) return;
   activeKind.value = kind;
   activeFile.value = pickFile(kind);
   if (kind === "ip") mode.value = "tags";
@@ -389,6 +474,7 @@ function selectKind(value: unknown) {
 function selectFile(value: unknown) {
   if (typeof value !== "string" || !value || value === activeFile.value) return;
   const file = value;
+  if (!filesFor(kindForFile(file)).includes(file)) return;
   activeFile.value = file;
   if (kindForFile(file) === "ip") mode.value = "tags";
   resetFileState();
@@ -427,8 +513,13 @@ function setQuery(value: unknown) {
   }, SEARCH_DEBOUNCE);
 }
 function applyQuery() {
-  selectedAttrs.value = [];
   if (!available.value) return;
+  if (selectedTag.value) {
+    const item = findItem(activeFile.value, selectedTag.value);
+    selectedAttrs.value = props.allowAttrs && item ? [...item.attrs] : [];
+  } else {
+    selectedAttrs.value = [];
+  }
   if (mode.value === "tags") {
     cancelDomains();
     loadTags(false);
@@ -440,45 +531,79 @@ function applyQuery() {
   else cancelPreview();
 }
 function selectTag(tag: GeoTag) {
-  if (selectedTag.value === tag.name && tagPage.value) return;
+  if (!available.value) return;
+  const existing = findItem(activeFile.value, tag.name);
+  if (selectedTag.value === tag.name && tagPage.value) {
+    if (!existing) addSelected(tag.name, selectedAttrs.value);
+    return;
+  }
+  if (existing) {
+    selectedAttrs.value = props.allowAttrs ? [...existing.attrs] : [];
+  } else {
+    selectedAttrs.value = [];
+    addSelected(tag.name, []);
+  }
   selectedTag.value = tag.name;
-  selectedAttrs.value = [];
   tagPage.value = null;
   previewError.value = "";
   loadPreview(false);
 }
+function toggleTag(tag: GeoTag) {
+  if (!available.value) return;
+  const existing = findItem(activeFile.value, tag.name);
+  if (existing) {
+    removeSelected(existing.key);
+    return;
+  }
+  const attrs =
+    props.allowAttrs && selectedTag.value === tag.name
+      ? selectedAttrs.value
+      : [];
+  addSelected(tag.name, attrs);
+  if (selectedTag.value !== tag.name) {
+    selectedTag.value = tag.name;
+    selectedAttrs.value = [];
+    tagPage.value = null;
+    previewError.value = "";
+    loadPreview(false);
+  }
+}
 function toggleAttr(attr: string) {
-  if (!selectedTag.value) return;
+  if (!selectedTag.value || !props.allowAttrs) return;
   selectedAttrs.value = selectedAttrs.value.includes(attr)
     ? selectedAttrs.value.filter((item) => item !== attr)
     : [...selectedAttrs.value, attr];
+  updateSelectedAttrs(selectedAttrs.value);
   tagPage.value = null;
   previewError.value = "";
   loadPreview(false);
 }
 function previewTagFromDomain(payload: { file: string; tag: string }) {
   if (payload.file !== activeFile.value) return;
+  if (!available.value) return;
+  const existing = findItem(activeFile.value, payload.tag);
+  if (existing) {
+    selectedAttrs.value = props.allowAttrs ? [...existing.attrs] : [];
+  } else {
+    selectedAttrs.value = [];
+    addSelected(payload.tag, []);
+  }
   selectedTag.value = payload.tag;
-  selectedAttrs.value = [];
   tagPage.value = null;
   previewError.value = "";
   loadPreview(false);
 }
 function insert() {
-  if (!canInsert.value || !selectedTag.value) return;
-  const file = activeFile.value;
-  const kind = kindOfActive.value;
-  const tag = selectedTag.value;
-  const attrs = [
-    ...new Set(selectedAttrs.value.map((attr) => attr.toLowerCase())),
-  ].sort();
-  emit("close", {
-    kind,
-    file,
-    tag,
-    attrs,
-    expression: geoExpression(file, kind, tag, attrs),
-  });
+  if (!canInsert.value || !selectedItems.value.length) return;
+  const items = selectedItems.value.map((item) => ({
+    kind: item.kind,
+    file: item.file,
+    tag: item.tag,
+    attrs: [...item.attrs],
+    expression: item.expression,
+  }));
+  const first = items[0];
+  emit("close", items.length === 1 ? first : { ...first, selections: items });
 }
 async function copy() {
   if (!expression.value) return;
@@ -546,8 +671,12 @@ onBeforeUnmount(() => {
             :aria-label="t('routingA.geoPicker.kind')"
             @update:model-value="selectKind"
           >
-            <v-btn value="site">{{ t("routingA.geoPicker.site") }}</v-btn>
-            <v-btn value="ip">{{ t("routingA.geoPicker.ip") }}</v-btn>
+            <v-btn value="site" :disabled="!hasSiteFiles">{{
+              t("routingA.geoPicker.site")
+            }}</v-btn>
+            <v-btn value="ip" :disabled="!hasIpFiles">{{
+              t("routingA.geoPicker.ip")
+            }}</v-btn>
           </v-btn-toggle>
           <v-select
             :model-value="activeFile"
@@ -578,6 +707,51 @@ onBeforeUnmount(() => {
           <div>{{ assetError }}</div>
           <div class="md3-body-small">{{ assetHint }}</div>
         </v-alert>
+        <section
+          v-if="selectedItems.length"
+          class="geo-picker__selected"
+          :aria-label="t('routingA.geoPicker.selected')"
+          data-testid="geo-selected"
+        >
+          <div class="geo-picker__selected-head">
+            <span
+              class="geo-picker__selected-count md3-label-large"
+              data-testid="geo-selected-count"
+            >
+              {{ t("common.selectedCount", selectedItems.length) }}
+            </span>
+            <v-btn
+              variant="text"
+              size="small"
+              data-testid="geo-selected-clear"
+              @click="clearSelected"
+              >{{ t("routingA.geoPicker.clear") }}</v-btn
+            >
+          </div>
+          <div class="geo-picker__selected-chips">
+            <v-chip
+              v-for="item in selectedItems"
+              :key="item.key"
+              size="small"
+              label
+              variant="tonal"
+              data-testid="geo-selected-chip"
+            >
+              <span dir="ltr">{{ item.expression }}</span>
+              <v-btn
+                :icon="mdiClose"
+                size="20"
+                variant="text"
+                :aria-label="
+                  t('routingA.geoPicker.removeTag', { tag: item.tag })
+                "
+                :title="t('routingA.geoPicker.removeTag', { tag: item.tag })"
+                data-testid="geo-selected-remove"
+                @click="removeSelected(item.key)"
+              />
+            </v-chip>
+          </div>
+        </section>
         <div class="geo-picker__search">
           <v-text-field
             :model-value="q"
@@ -630,8 +804,10 @@ onBeforeUnmount(() => {
             :offset="tags.length"
             :limit="TAG_LIMIT"
             :loading="tagLoading"
-            :selected="selectedTag"
+            :selected="selectedNames"
+            :allow-attrs="props.allowAttrs"
             @select="selectTag"
+            @toggle="toggleTag"
             @more="loadTags(true)"
           />
           <div v-else class="geo-picker__domains">
@@ -661,6 +837,7 @@ onBeforeUnmount(() => {
               :page="tagPage"
               :selected-attrs="selectedAttrs"
               :loading="previewLoading"
+              :allow-attrs="props.allowAttrs"
               @toggle-attr="toggleAttr"
               @more="loadPreview(true)"
             />
@@ -733,6 +910,28 @@ onBeforeUnmount(() => {
 .geo-picker__meta {
   color: rgb(var(--v-theme-outline));
   margin-bottom: 12px;
+}
+.geo-picker__selected {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(var(--v-theme-surface-container));
+}
+.geo-picker__selected-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.geo-picker__selected-count {
+  color: rgb(var(--v-theme-on-surface));
+}
+.geo-picker__selected-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .geo-picker__search {
   display: flex;

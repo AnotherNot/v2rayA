@@ -293,10 +293,15 @@ export interface GeoDomainsResponse {
   matches: GeoDomainMatch[];
 }
 
-export interface GeoSelection {
+export interface GeoSelectionItem {
   kind: GeoKind;
   file: string;
   tag: string;
   attrs: string[];
   expression: string;
+}
+
+export interface GeoSelection extends GeoSelectionItem {
+  /** Every picked category in order when more than one was selected. */
+  selections?: GeoSelectionItem[];
 }

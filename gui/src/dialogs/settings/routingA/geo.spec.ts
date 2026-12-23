@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { appendArgument, geoExpression } from "./geo";
+import {
+  appendArgument,
+  appendArguments,
+  geoExpression,
+  selectionExpressions,
+} from "./geo";
 
 describe("geoExpression", () => {
   test("formats geosite categories with sorted lowercase attributes", () => {
@@ -63,5 +68,59 @@ describe("appendArgument", () => {
     expect(appendArgument("domain: closed)", "geosite:cn")).toBeNull();
     expect(appendArgument("full: a,, domain: b", "geosite:cn")).toBeNull();
     expect(appendArgument("full: a", "  ")).toBeNull();
+  });
+});
+
+describe("appendArguments", () => {
+  test("appends every argument in order", () => {
+    expect(
+      appendArguments("full: example.com", [
+        "geosite:apple@cn",
+        "geosite:google",
+      ]),
+    ).toBe("full: example.com, geosite:apple@cn, geosite:google");
+    expect(appendArguments("", ["geoip:cn", "geoip:private"])).toBe(
+      "geoip:cn, geoip:private",
+    );
+  });
+
+  test("refuses the list when the existing arguments are malformed", () => {
+    expect(
+      appendArguments("domain: (unclosed", ["geosite:apple", "geosite:google"]),
+    ).toBeNull();
+  });
+});
+
+describe("selectionExpressions", () => {
+  test("returns the single expression for a single selection", () => {
+    expect(
+      selectionExpressions({
+        kind: "site",
+        file: "geosite.dat",
+        tag: "GOOGLE",
+        attrs: [],
+        expression: "geosite:google",
+      }),
+    ).toEqual(["geosite:google"]);
+  });
+
+  test("returns every selection expression in insertion order", () => {
+    const apple = {
+      kind: "site" as const,
+      file: "geosite.dat",
+      tag: "APPLE",
+      attrs: ["cn"],
+      expression: "geosite:apple@cn",
+    };
+    const google = {
+      kind: "site" as const,
+      file: "geosite.dat",
+      tag: "GOOGLE",
+      attrs: [],
+      expression: "geosite:google",
+    };
+    expect(
+      selectionExpressions({ ...apple, selections: [apple, google] }),
+    ).toEqual(["geosite:apple@cn", "geosite:google"]);
   });
 });
