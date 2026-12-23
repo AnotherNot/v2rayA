@@ -52,7 +52,8 @@
 конечные точки подключения никогда не коммитятся в код, тесты, фикстуры или
 примеры документации. Тесты используют только loopback и зарезервированные
 синтетические имена (`.test`, `.invalid`, `example.com`, `192.0.2.0/24` и
-остальные диапазоны TEST-NET).
+остальные диапазоны TEST-NET); прежние проверенные заполнители закреплены
+путём и хешем строки в `install/security/test-endpoint-baseline.txt`.
 `install/security/check-test-endpoints.sh` проверяет это в CI, а
 `service/server/controller/outbound_connections_live_test.go` запускается
 только когда заданы обе переменные `V2RAYA_V2RAY_BIN` и

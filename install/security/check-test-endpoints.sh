@@ -2,14 +2,22 @@
 #
 # Refuse tracked test/fixture content that names real proxy hosts, real IPs or
 # credentials, and refuse credential material anywhere in the tracked tree.
-# A temporary fixture repository is scanned before the real tree so every run
-# proves the clean path is accepted and a violating fixture is rejected.
+# Only reserved names/addresses are accepted outright; reviewed pre-existing
+# placeholders live in install/security/test-endpoint-baseline.txt as exact
+# path + line-content hashes, so a new real endpoint is refused anywhere.
+#
+# Usage:
+#   check-test-endpoints.sh                 scan the tree after a self-test
+#   check-test-endpoints.sh --self-test     run the clean/bad fixture self-test
+#   check-test-endpoints.sh --print-baseline  print the baseline for the tree
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(git -C "$script_dir" rev-parse --show-toplevel)
+mode=${1:-scan}
 
-python3 - "$repo_root" <<'PY'
+python3 - "$repo_root" "$mode" <<'PY'
+import hashlib
 import ipaddress
 import os
 import re
@@ -19,7 +27,12 @@ import tempfile
 from pathlib import Path
 
 repo = Path(sys.argv[1]).resolve()
+mode = sys.argv[2] if len(sys.argv) > 2 else "scan"
+if mode not in {"scan", "--self-test", "--print-baseline"}:
+    raise SystemExit(f"unknown mode {mode!r}")
+
 SCRIPT_PATH = "install/security/check-test-endpoints.sh"
+BASELINE_PATH = "install/security/test-endpoint-baseline.txt"
 
 TEST_SCOPE = re.compile(
     r"(?:^|/)(?:testdata|__fixtures__|fixtures|test-fixtures|e2e)(?:/|$)"
@@ -56,57 +69,14 @@ ALLOWED_NETWORKS = [
     )
 ]
 
-# Public addresses already reviewed in the tree as DNS/test placeholders. They
-# are not endpoints of this project; a new public address is refused.
-LEGACY_PLACEHOLDER_IPS = {
-    "1.0.0.0",
-    "1.0.0.1",
-    "1.1.1.1",
-    "1.2.3.0",
-    "1.2.3.4",
-    "2.0.0.0",
-    "2.2.2.2",
-    "3.0.0.0",
-    "3.3.3.3",
-    "5.6.7.8",
-    "6.6.6.6",
-    "8.8.4.4",
-    "8.8.8.8",
-    "9.9.9.9",
-    "77.88.8.8",
-    "93.184.216.34",
-    "223.5.5.5",
-}
-
-# Public documentation and provider hosts already reviewed in tests/docs. A new
-# external host is refused unless it uses a reserved name (.test, .invalid,
-# example.com, ...) or is listed here.
-REVIEWED_HOSTS = (
-    "adguard.com",
-    "apple.com",
-    "cloudflare.com",
-    "dns.google",
-    "github.com",
-    "githubusercontent.com",
-    "golang.org",
-    "google.co.jp",
-    "google.com",
-    "google.golang.org",
-    "gstatic.com",
-    "ifconfig.me",
-)
-
 RESERVED_HOST_SUFFIXES = (".test", ".invalid", ".example", ".localhost", ".local")
 RESERVED_EXACT_HOSTS = ("example.com", "example.net", "example.org")
 
-# Credentials in test URLs must be placeholders; these are the values already
-# reviewed in the tree. The UUID is the fixture UUID used by serverObj tests.
+# Credentials in test URLs must be obvious placeholders; anything else is
+# refused or needs a reviewed baseline entry.
 PLACEHOLDER_CREDENTIALS = {
     "",
     "admin",
-    "00000000-0000-0000-0000-000000000001",
-    "b831381d-6324-4d53-ad4f-8cda48b30811",
-    "b831381d-6324-4d53-ad4f-8cda48b30812",
     "p",
     "pass",
     "passw0rd",
@@ -141,8 +111,6 @@ IPV4_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?![\w.])")
 
 
 def allowed_ip(ip):
-    if ip.version == 4 and str(ip) in LEGACY_PLACEHOLDER_IPS:
-        return True
     if ip.version == 6 and ip.ipv4_mapped is not None:
         return allowed_ip(ip.ipv4_mapped)
     return any(ip in net for net in ALLOWED_NETWORKS if net.version == ip.version)
@@ -161,8 +129,6 @@ def allowed_host(host):
     if any(host == d or host.endswith("." + d) for d in RESERVED_EXACT_HOSTS):
         return True
     if any(host.endswith(s) for s in RESERVED_HOST_SUFFIXES):
-        return True
-    if any(host == d or host.endswith("." + d) for d in REVIEWED_HOSTS):
         return True
     return False
 
@@ -183,21 +149,26 @@ def split_authority(authority):
         if tail.isdigit() or tail == "":
             host = head
         else:
-            # A non-numeric suffix is a template/pseudo-host, not an IP.
             return userinfo, head if "." in head else ""
     return userinfo, host
 
 
-def line_number(text, offset):
-    return text.count("\n", 0, offset) + 1
+def line_hash(line):
+    return hashlib.sha256(line.strip().encode("utf-8")).hexdigest()[:16]
 
 
 def scan_file(path, text):
     violations = []
+    lines = text.splitlines()
+
+    def record(offset, kind, detail):
+        line_no = text.count("\n", 0, offset) + 1
+        raw_line = lines[line_no - 1] if 0 < line_no <= len(lines) else ""
+        violations.append((path, line_no, line_hash(raw_line), kind, detail))
 
     for pattern, kind in CREDENTIAL_PATTERNS:
         for m in pattern.finditer(text):
-            violations.append((path, line_number(text, m.start()), kind, m.group(0)[:24]))
+            record(m.start(), kind, m.group(0)[:24])
 
     if not TEST_SCOPE.search(path):
         return violations
@@ -209,7 +180,7 @@ def scan_file(path, text):
         except ValueError:
             continue
         if ip.version == 4 and not allowed_ip(ip):
-            violations.append((path, line_number(text, m.start()), "public IP", raw))
+            record(m.start(), "public IP", raw)
 
     for m in URL_RE.finditer(text):
         scheme = m.group("scheme").lower()
@@ -223,11 +194,11 @@ def scan_file(path, text):
         if not host or not re.fullmatch(r"[A-Za-z0-9_.:-]+", host):
             continue
         if not allowed_host(host):
-            violations.append((path, line_number(text, m.start()), "external host", f"{scheme}://{host}"))
+            record(m.start(), "external host", f"{scheme}://{host}")
         if userinfo and scheme not in ENCODED_USERINFO_SCHEMES:
             parts = userinfo.split(":", 1)
             if any(part.lower() not in PLACEHOLDER_CREDENTIALS for part in parts):
-                violations.append((path, line_number(text, m.start()), "non-placeholder credential", userinfo))
+                record(m.start(), "non-placeholder credential", userinfo)
 
     for m in HOST_FIELD_RE.finditer(text):
         value = m.group("val")
@@ -248,10 +219,10 @@ def scan_file(path, text):
             if not re.fullmatch(r"[A-Za-z0-9_.-]+", host):
                 continue
             if not allowed_host(host):
-                violations.append((path, line_number(text, m.start()), "external host field", value))
+                record(m.start(), "external host field", value)
         else:
             if not allowed_ip(ip):
-                violations.append((path, line_number(text, m.start()), "public IP field", value))
+                record(m.start(), "public IP field", value)
 
     return violations
 
@@ -264,7 +235,7 @@ def tracked_files(root):
 def scan_repo(root):
     violations = []
     for rel in tracked_files(root):
-        if rel == SCRIPT_PATH or rel == "install/security/check-private-keys.sh":
+        if rel in {SCRIPT_PATH, BASELINE_PATH, "install/security/check-private-keys.sh"}:
             continue
         full = Path(root) / rel
         try:
@@ -279,6 +250,50 @@ def scan_repo(root):
             continue
         violations.extend(scan_file(rel, text))
     return violations
+
+
+def baseline_key(v):
+    path, _line, digest, kind, detail = v
+    return path, digest, kind, detail
+
+
+def load_baseline(root):
+    path = Path(root) / BASELINE_PATH
+    if not path.exists():
+        return {}
+    counts = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if not raw or raw.startswith("#"):
+            continue
+        parts = raw.split("\t")
+        if len(parts) != 5:
+            raise SystemExit(f"malformed baseline line: {raw!r}")
+        rel, count, digest, kind, detail = parts
+        counts[(rel, digest, kind, detail)] = int(count)
+    return counts
+
+
+def filter_baseline(violations, baseline):
+    remaining = dict(baseline)
+    out = []
+    for v in violations:
+        key = baseline_key(v)
+        if remaining.get(key, 0) > 0:
+            remaining[key] -= 1
+            continue
+        out.append(v)
+    return out
+
+
+def print_baseline():
+    counts = {}
+    for v in scan_repo(repo):
+        key = baseline_key(v)
+        counts[key] = counts.get(key, 0) + 1
+    print("# Reviewed pre-existing test/fixture placeholders that predate the guard.")
+    print("# path<TAB>count<TAB>linehash<TAB>kind<TAB>detail")
+    for path, digest, kind, detail in sorted(counts):
+        print(f"{path}\t{counts[(path, digest, kind, detail)]}\t{digest}\t{kind}\t{detail}")
 
 
 def commit_fixture(root, files):
@@ -312,7 +327,7 @@ def self_test():
             "package service\n"
             'const address = "127.0.0.1:2017"\n'
             'const node = "vless://user:passw0rd@proxy.example:443?sni=example.com#node"\n'
-            'const upstream = "8.8.8.8:53"\n'
+            'const upstream = "192.0.2.53:53"\n'
             'const reserved = `{"server": "proxy.example", "host": "target.test"}`\n'
         )
     }
@@ -320,6 +335,7 @@ def self_test():
         ("bad_ip_test.go", 'var server = struct{ Server string }{Server: "45.33.32.156:443"}\n', "45.33.32.156"),
         ("bad_host_test.go", 'const server = `{"server": "proxy.realhost.ru:443"}`\n', "proxy.realhost.ru"),
         ("bad_link_test.go", 'const link = "vless://user:passw0rd@node.realhost.ru:443#n"\n', "node.realhost.ru"),
+        ("bad_legacy_ip_test.go", 'const upstream = "8.8.8.8:53"\n', "8.8.8.8"),
         (
             "bad_cred_test.go",
             'const password = "ghp_' + "a" * 36 + '"\n',
@@ -334,28 +350,36 @@ def self_test():
 
     with tempfile.TemporaryDirectory(prefix="hygiene-clean-") as tmp:
         commit_fixture(tmp, clean_files)
-        violations = scan_repo(tmp)
+        violations = filter_baseline(scan_repo(tmp), load_baseline(tmp))
         if violations:
             raise SystemExit(f"hygiene self-test rejected clean fixture: {violations}")
 
     for name, content, need in bad_cases:
         with tempfile.TemporaryDirectory(prefix="hygiene-bad-") as tmp:
             commit_fixture(tmp, {f"service/{name}": content})
-            violations = scan_repo(tmp)
+            violations = filter_baseline(scan_repo(tmp), load_baseline(tmp))
             if not any(need in " ".join(map(str, v)) for v in violations):
                 raise SystemExit(f"hygiene self-test accepted {name}; want violation containing {need!r}: {violations}")
 
 
+if mode == "--print-baseline":
+    print_baseline()
+    raise SystemExit(0)
+
 self_test()
-violations = scan_repo(repo)
+if mode == "--self-test":
+    print("endpoint guard self-test passed")
+    raise SystemExit(0)
+
+violations = filter_baseline(scan_repo(repo), load_baseline(repo))
 if violations:
-    for path, line, kind, detail in violations:
+    for path, line, _digest, kind, detail in violations:
         print(f"{path}:{line}: {kind}: {detail}", file=sys.stderr)
     print(
         f"test/fixture content names real endpoints or credentials ({len(violations)} finding(s)); "
-        "use loopback and reserved names (.test, example.com, 192.0.2.0/24) or documented placeholders",
+        "use loopback and reserved names (.test, example.com, 192.0.2.0/24) or add a reviewed baseline entry",
         file=sys.stderr,
     )
     sys.exit(1)
-print("no real endpoints or credentials in tracked tests and fixtures")
+print("no new real endpoints or credentials in tracked tests and fixtures")
 PY

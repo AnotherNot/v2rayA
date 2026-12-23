@@ -49,8 +49,10 @@ field changes, both documents need the same edit. The API they use is listed in
 Real proxy hosts, public IPs or domains, credentials and live connection
 endpoints are never committed into code, tests, fixtures or documentation
 examples. Tests use loopback and reserved synthetic names (`.test`, `.invalid`,
-`example.com`, `192.0.2.0/24`, and the other TEST-NET ranges).
-`install/security/check-test-endpoints.sh` enforces this in CI, and
+`example.com`, `192.0.2.0/24`, and the other TEST-NET ranges); existing reviewed
+placeholders are pinned by path and line hash in
+`install/security/test-endpoint-baseline.txt`. `install/security/check-test-endpoints.sh`
+enforces this in CI, and
 `service/server/controller/outbound_connections_live_test.go` runs only when
 both `V2RAYA_V2RAY_BIN` and `V2RAYA_TEST_ASSETS` are set (`synthetic` generates
 the in-repo fixture). See section 10.1 of

@@ -602,14 +602,16 @@ credentials and live connection endpoints are never committed into source,
 tests, fixtures or documentation examples. Tests use loopback and reserved
 names only — `.test`, `.invalid`, `example.com`, `example.org`, `example.net`,
 the RFC 5737 TEST-NET ranges (`192.0.2.0/24`, `198.51.100.0/24`,
-`203.0.113.0/24`) and `2001:db8::/32`. Existing reviewed placeholders (public
-DNS addresses such as `1.1.1.1` and `8.8.8.8`, `1.2.3.4`, and the provider
-documentation URLs already in the tree) are the only non-reserved exceptions.
-`install/security/check-test-endpoints.sh` enforces the rule in the
+`203.0.113.0/24`) and `2001:db8::/32`. The only non-reserved exceptions are
+pre-existing reviewed placeholders, pinned in
+`install/security/test-endpoint-baseline.txt` by file path, line-content hash,
+kind and detail; adding the same host on a new or changed line is still
+refused. `install/security/check-test-endpoints.sh` enforces the rule in the
 `repository-hygiene` CI job: it scans tracked test and fixture files for public
 IPs, non-reserved hosts and non-placeholder URL credentials, scans every
-tracked text file for credential material, and runs a clean/violating fixture
-self-test on every invocation.
+tracked text file for credential material, subtracts only exact baseline
+entries, and runs a clean/violating fixture self-test (also exposed as
+`--self-test` in the same job).
 
 The opt-in real-core tests live in
 `service/server/controller/outbound_connections_live_test.go` and require both
