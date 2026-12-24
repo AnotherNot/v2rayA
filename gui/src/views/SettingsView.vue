@@ -332,7 +332,11 @@ defineExpose({ sync: () => settings.load() });
             </SettingRow>
           </div>
         </v-expand-transition>
-        <SettingRow v-if="!store.lite" :title="t('setting.ipForwardOn')">
+        <SettingRow
+          v-if="!store.lite"
+          :title="t('setting.ipForwardOn')"
+          :hint="t('setting.messages.ipForward')"
+        >
           <v-switch
             v-model="form.ipforward"
             :aria-label="t('setting.ipForwardOn')"
@@ -599,7 +603,7 @@ defineExpose({ sync: () => settings.load() });
   bottom: max(80px, var(--v-layout-bottom, 0px));
 }
 .settings__save-content {
-  max-width: 1040px;
+  max-width: 1600px;
   margin-inline: auto;
   padding-inline: 8px;
 }

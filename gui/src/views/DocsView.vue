@@ -249,9 +249,14 @@ watch(
   background: none;
   font-size: 0.875rem;
 }
+.docs__body :deep(.docs__table) {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0 0 16px;
+}
 .docs__body :deep(table) {
   border-collapse: collapse;
-  margin: 0 0 16px;
+  margin: 0;
   width: 100%;
 }
 .docs__body :deep(th),

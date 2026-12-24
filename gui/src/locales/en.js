@@ -306,6 +306,8 @@ export default {
         "Port sharing binds the built-in SOCKS and HTTP inbounds to every interface. They are protected by this username and password; without both, the ports stay on 127.0.0.1.",
       portSharingCredentials:
         "Set a username and password below, otherwise the proxy ports stay on loopback.",
+      ipForward:
+        "Writes net.ipv4.ip_forward = 1 in the Linux kernel. Without forwarding the kernel drops packets addressed to other hosts, so a machine used as a router or gateway cannot hand forwarded traffic to the transparent proxy. The machine's own traffic does not need it.",
       inboundSniffing:
         "Sniff inbound traffic. If it is not turned on, some traffic may not be diverted correctly.",
       routeOnly:

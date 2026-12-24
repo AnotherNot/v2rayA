@@ -313,6 +313,8 @@ export default {
         "O compartilhamento de portas liga os inbounds SOCKS e HTTP internos a todas as interfaces. Eles são protegidos por este usuário e senha; sem os dois, as portas ficam em 127.0.0.1.",
       portSharingCredentials:
         "Defina um usuário e uma senha abaixo; caso contrário, as portas do proxy ficam no loopback.",
+      ipForward:
+        "Grava net.ipv4.ip_forward = 1 no kernel Linux. Sem o encaminhamento, o kernel descarta pacotes destinados a outros hosts, então uma máquina usada como roteador ou gateway não consegue entregar o tráfego encaminhado ao proxy transparente. O tráfego da própria máquina não precisa disso.",
       inboundSniffing:
         "Inspeciona o tráfego de entrada. Se estiver desativado, parte do tráfego poderá não ser redirecionada corretamente.",
       routeOnly:
