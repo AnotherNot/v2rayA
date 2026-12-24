@@ -335,10 +335,9 @@ export default {
     portHttpWithPac: "http端口(带分流规则)",
     portVmess: "VMess端口(带分流规则)",
     portVmessLink: "VMess端口链接",
-    portApi: "Api 端口（0 表示随机）",
-    apiServices: "API 启用服务",
+    portApi: "内核 API 端口（0 表示随机）",
     apiServicesHint:
-      "LoggerService（核心日志）和 StatsService（流量统计）始终启用：日志页面和仪表盘需要它们。",
+      "API 端口是内核自己的 gRPC API，只监听 127.0.0.1，并不是 v2rayA 的网页端口 2017：v2rayA 用它获取内核日志（LoggerService）、流量统计（StatsService）和分组延迟（ObservatoryService）。HandlerService 是内核对外控制 API，可添加或删除 handler 与出站；v2rayA 不开放它，因为回环端口没有认证，任何能访问它的程序都能改写路由。",
     noVmessLink: "没有 VMess 链接，请先设置 VMess 端口并保存",
     saveFailed: "无法保存地址和端口设置：{message}",
     messages: [

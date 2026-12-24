@@ -346,10 +346,9 @@ export default {
     portHttpWithPac: "Port of HTTP(with Rule)",
     portVmess: "Port of VMess(with Rule)",
     portVmessLink: "Link of VMess port",
-    portApi: "Port of api (0 for random)",
-    apiServices: "Enabled api service",
+    portApi: "Port of core API (0 for random)",
     apiServicesHint:
-      "LoggerService (core logs) and StatsService (traffic statistics) stay on: the Logs page and the dashboard need them.",
+      "The API port is the core's own gRPC API on 127.0.0.1, not v2rayA's web port 2017: v2rayA uses it for core logs (LoggerService), traffic statistics (StatsService) and group latency (ObservatoryService). HandlerService — the core's external control API for adding or removing handlers and outbounds — is not exposed: the loopback port has no authentication, and anything that reached it could rewrite routing.",
     noVmessLink: "No VMess link yet. Set a VMess port and save first",
     saveFailed: "Failed to save address and port settings: {message}",
     messages: [

@@ -343,10 +343,9 @@ export default {
     portHttpWithPac: "پورت HTTP (با قانون)",
     portVmess: "پورت VMess (با قانون)",
     portVmessLink: "پیوند پورت VMess",
-    portApi: "پورت API (۰ برای تصادفی)",
-    apiServices: "سرویس‌های API فعال",
+    portApi: "پورت API هسته (۰ برای تصادفی)",
     apiServicesHint:
-      "LoggerService (گزارش‌های هسته) و StatsService (آمار ترافیک) همیشه فعال‌اند: صفحه گزارش‌ها و داشبورد به آن‌ها نیاز دارند.",
+      "پورت API همان gRPC API خود هسته روی 127.0.0.1 است، نه پورت وب v2rayA (2017): v2rayA از آن برای گزارش‌های هسته (LoggerService)، آمار ترافیک (StatsService) و تأخیر گروه‌ها (ObservatoryService) استفاده می‌کند. HandlerService — API کنترل بیرونی هسته برای افزودن یا حذف handler و outboundها — افشا نمی‌شود: پورت loopback احراز هویت ندارد و هر چیزی که به آن برسد می‌تواند مسیریابی را بازنویسی کند.",
     noVmessLink:
       "هنوز پیوند VMess وجود ندارد. ابتدا پورت VMess را تنظیم و ذخیره کنید",
     saveFailed: "ذخیره تنظیمات نشانی و پورت ناموفق بود: {message}",

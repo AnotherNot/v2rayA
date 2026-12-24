@@ -351,10 +351,9 @@ export default {
     portHttpWithPac: "Porta do HTTP (com regras)",
     portVmess: "Porta do VMess (com regras)",
     portVmessLink: "Link da porta VMess",
-    portApi: "Porta da API (0 para aleatória)",
-    apiServices: "Serviços de API ativados",
+    portApi: "Porta da API do núcleo (0 para aleatória)",
     apiServicesHint:
-      "LoggerService (registros do núcleo) e StatsService (estatísticas de tráfego) ficam sempre ativados: a página de registros e o painel precisam deles.",
+      "A porta da API é a própria API gRPC do núcleo em 127.0.0.1, não a porta web do v2rayA (2017): o v2rayA a usa para registros do núcleo (LoggerService), estatísticas de tráfego (StatsService) e latência dos grupos (ObservatoryService). O HandlerService — API de controle externa do núcleo para adicionar ou remover handlers e saídas — não é exposto: a porta de loopback não tem autenticação, e qualquer coisa que a alcançasse poderia reescrever o roteamento.",
     noVmessLink:
       "Ainda não há um link VMess. Defina uma porta VMess e salve primeiro.",
     saveFailed:

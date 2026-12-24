@@ -344,10 +344,9 @@ export default {
     portHttpWithPac: "HTTP 포트(규칙 포함)",
     portVmess: "VMess 포트(규칙 포함)",
     portVmessLink: "VMess 포트 링크",
-    portApi: "API 포트 (0이면 무작위)",
-    apiServices: "활성화된 API 서비스",
+    portApi: "코어 API 포트 (0이면 무작위)",
     apiServicesHint:
-      "LoggerService(코어 로그)와 StatsService(트래픽 통계)는 항상 켜져 있습니다. 로그 페이지와 대시보드에 필요합니다.",
+      "API 포트는 127.0.0.1의 코어 자체 gRPC API이며 v2rayA의 웹 포트 2017이 아닙니다. v2rayA는 이를 코어 로그(LoggerService), 트래픽 통계(StatsService), 그룹 지연(ObservatoryService)에 사용합니다. HandlerService는 handler와 outbound를 추가/삭제하는 코어의 외부 제어 API이지만 노출하지 않습니다. 루프백 포트에는 인증이 없어 접근할 수 있는 모든 것이 라우팅을 바꿀 수 있기 때문입니다.",
     noVmessLink: "VMess 링크가 없습니다. VMess 포트를 설정하고 먼저 저장하세요",
     saveFailed: "주소 및 포트 설정 저장 실패: {message}",
     messages: [

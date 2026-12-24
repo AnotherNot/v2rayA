@@ -72,13 +72,8 @@ describe("the address and ports dialog", () => {
       ).toBe(String(value));
       await w.get(`input[name="${name}"]`).setValue(String(value + 1));
     }
-    expect(w.findAll(".v-chip").map((chip) => chip.text())).toEqual([
-      "LoggerService",
-      "StatsService",
-    ]);
-    w.getComponent({ name: "VSelect" }).vm.$emit("update:modelValue", [
-      "HandlerService",
-    ]);
+    expect(w.findComponent({ name: "VSelect" }).exists()).toBe(false);
+    expect(w.text()).toContain(en.customAddressPort.apiServicesHint);
     await w
       .get('input[name="backendAddress"]')
       .setValue("http://localhost:2017/");
@@ -92,7 +87,7 @@ describe("the address and ports dialog", () => {
       vmess: 12346,
       api: {
         port: 23457,
-        services: ["HandlerService", "LoggerService", "StatsService"],
+        services: ["LoggerService", "StatsService"],
       },
     });
     expect(api.probe).not.toHaveBeenCalled();
