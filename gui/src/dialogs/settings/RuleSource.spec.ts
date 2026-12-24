@@ -71,11 +71,15 @@ test("a configured source is shown, and importing passes the chosen set", async 
   );
 });
 
-test("with no source configured the form is open and ready to be filled", async () => {
+test("an unconfigured source is collapsed until its title is clicked", async () => {
   mountPanel({ source: null });
   await flushPromises();
-  // an unconfigured source has nothing to collapse, so the URL field is
-  // reachable without opening anything
+  const title = wrapper.find(".v-expansion-panel-title");
+  expect(title.attributes("aria-expanded")).toBe("false");
+
+  await title.trigger("click");
+  await flushPromises();
+  expect(title.attributes("aria-expanded")).toBe("true");
   expect(wrapper.text()).toContain("Source URL");
   const field = wrapper.find('input[type="text"]');
   await field.setValue("https://example.test/new.json");

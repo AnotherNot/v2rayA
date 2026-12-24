@@ -674,6 +674,8 @@ describe("the DNS settings dialog", () => {
 
     const panel = w.findComponent(RuleSource);
     expect(panel.exists()).toBe(true);
+    await panel.get(".v-expansion-panel-title").trigger("click");
+    await flushPromises();
     await panel
       .get('input[type="text"]')
       .setValue("https://example.test/dns.json");
