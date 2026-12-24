@@ -54,6 +54,7 @@ const {
   quickDisabled,
   editPorts,
   editRoutingA,
+  editDns,
   editGroup,
   importNodes,
   subscriptions,
@@ -447,6 +448,7 @@ defineExpose({ sync });
           <v-btn variant="text" @click="editPorts">{{
             t("customAddressPort.title")
           }}</v-btn>
+          <v-btn variant="text" @click="editDns">{{ t("dns.title") }}</v-btn>
         </div>
       </v-card>
 

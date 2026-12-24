@@ -30,6 +30,7 @@ import {
 import ImportDialog from "@/dialogs/Import.vue";
 import SharingDialog from "@/dialogs/Sharing.vue";
 import SubscriptionDialog from "@/dialogs/Subscription.vue";
+import DnsDialog from "@/dialogs/settings/Dns.vue";
 import PortsDialog from "@/dialogs/settings/Ports.vue";
 import RoutingADialog from "@/dialogs/settings/RoutingA.vue";
 import GroupMembersDialog from "./GroupMembers.vue";
@@ -261,6 +262,10 @@ export function useDashboard() {
   function editPorts() {
     openDialog(PortsDialog, {}, { width: 520 });
   }
+  /** editDns opens the DNS settings dialog. */
+  function editDns() {
+    openDialog(DnsDialog, {}, { width: 640 });
+  }
 
   /** sync reloads the touch; the shell calls it when the socket reopens. */
   async function sync() {
@@ -270,8 +275,6 @@ export function useDashboard() {
   onMounted(async () => {
     await Promise.all([sync(), loadQuick()]);
     loading.value = false;
-    // the members' latency once on arrival, so the tile reads at a glance
-    void testMembers();
   });
 
   async function setQuick<K extends keyof SettingForm>(
@@ -477,6 +480,7 @@ export function useDashboard() {
     nodeInUse,
     editPorts,
     editRoutingA,
+    editDns,
     editGroup,
     importNodes,
     subscriptions,
