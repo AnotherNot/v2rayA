@@ -278,6 +278,10 @@ sudo systemctl enable --now v2raya
 
 RoutingA 支持列表和文本两种编辑模式。列表模式为每条规则提供表单；文本模式提供行号、着色和逐行检查。编辑器旁有语法参考，规则可导入导出为文本文件。
 
+地理数据库中的分类也可以不手写标签：编辑器里的分类选择器会列出本机上的 `geosite.dat`、`LoyalsoldierSite.dat` 和 `geoip.dat`，可按分类名搜索，对域名文件还可按域名搜索；点击分类可预览条目，并把生成的 `geosite:`、`geoip:` 或 `ext:` 表达式插入规则。**设置 → 地理资源** 中也可打开该选择器。
+
+<img src="docs/images/geo-picker.png" alt="带搜索结果的分类选择器，明暗两种主题" width="100%">
+
 ## 数据与升级
 
 SQLite 数据库 `v2raya.db` 与生成的内核配置位于配置目录：Linux 与 macOS 为 `/etc/v2raya`，Windows 服务为 `%ProgramData%\SYSTEM\v2rayA`，`--lite` 为用户配置目录，也可用 `--config` 指定。systemd 与 OpenRC 单元把日志写到 `/var/log/v2raya/v2raya.log`，也可用 `--log-file` 或 `V2RAYA_LOG_FILE` 指定。程序在更新订阅、下载规则数据、测量延迟、解析 DNS、启动时和每周一次向 GitHub 检查新版本，以及 VMess 节点失败时向 `pool.ntp.org` 查询时间（用于区分时钟错误与节点故障）时发起网络请求。

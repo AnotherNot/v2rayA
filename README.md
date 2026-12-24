@@ -280,6 +280,10 @@ Known limitation: on Windows and macOS an application that queries a LAN resolve
 
 RoutingA has a list mode with a form per rule and a text mode with line numbers, colouring and per-line checks. The syntax reference sits beside the editor. Import or export rules as a text file.
 
+Categories from the geo databases can be picked without typing tags by hand: the category picker in the editor lists the `geosite.dat`, `LoyalsoldierSite.dat` and `geoip.dat` files on this machine, searches category names and, for site files, domains, previews a category's entries, and inserts the resulting `geosite:`, `geoip:` or `ext:` expression. The picker also opens from **Settings → Geo assets**.
+
+<img src="docs/images/geo-picker.png" alt="The geo category picker with search results, light and dark" width="100%">
+
 ## Data and upgrades
 
 The SQLite database `v2raya.db` and the generated core config live in the configuration directory: `/etc/v2raya` on Linux and macOS, `%ProgramData%\SYSTEM\v2rayA` for the Windows service, the user's config directory with `--lite`, or the path given by `--config`. Logs go to `/var/log/v2raya/v2raya.log` under the systemd and OpenRC units, or to `--log-file` / `V2RAYA_LOG_FILE`. Network requests are made for subscription updates, rule-data downloads, latency probes, DNS, a release check against GitHub at start and weekly, and an NTP query (`pool.ntp.org`) when a VMess node fails, to tell a wrong clock from a bad node.
