@@ -781,6 +781,7 @@ export default {
   sharing: {
     copied: "链接已复制",
     copyFailed: "无法复制链接，请手动选中后复制",
+    qrTooLong: "此链接过长，无法生成二维码。请改为复制下方的链接。",
     serverTitle: "分享节点",
     subscriptionTitle: "分享订阅",
     failed: "无法创建分享链接：{message}",

@@ -799,6 +799,8 @@ export default {
   sharing: {
     copied: "링크가 복사되었습니다",
     copyFailed: "복사 실패. 텍스트를 선택하여 수동으로 복사하세요",
+    qrTooLong:
+      "이 링크는 너무 길어 QR 코드에 맞지 않습니다. 대신 아래 링크를 복사하세요.",
     serverTitle: "서버 공유",
     subscriptionTitle: "구독 공유",
     failed: "공유 링크 생성 실패: {message}",

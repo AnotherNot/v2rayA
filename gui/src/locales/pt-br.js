@@ -819,6 +819,8 @@ export default {
   sharing: {
     copied: "Link copiado",
     copyFailed: "Falha ao copiar. Selecione o texto e copie manualmente",
+    qrTooLong:
+      "Este link é longo demais para caber em um QR code. Copie o link abaixo.",
     serverTitle: "Compartilhar servidor",
     subscriptionTitle: "Compartilhar assinatura",
     failed: "Falha ao criar o link de compartilhamento: {message}",
