@@ -97,6 +97,68 @@ func TestTemplateActiveModesWithEmptyProxyOmitRulesNamingIt(t *testing.T) {
 	}
 }
 
+func TestTemplateCustomInboundRoutingAFallbackRoutesToSelectedGroup(t *testing.T) {
+	withPorts(t)
+	previous := configure.GetCustomInbounds()
+	t.Cleanup(func() { _ = configure.SetCustomInbounds(previous) })
+	if err := configure.SetCustomInbounds([]configure.CustomInbound{{
+		Tag:          "work-in",
+		Protocol:     "http",
+		Port:         20251,
+		Outbound:     "work",
+		OutboundType: "routingA",
+		RoutingARules: "default: direct\n" +
+			"domain(domain: corp.example) -> direct",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	tmpl, err := NewTemplate(
+		[]serverInfo{socksInfo("proxy", "a"), socksInfo("work", "b")},
+		configure.NewSetting(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRulesNameExistingOutbounds(t, tmpl)
+	matches := func(tags []string) bool {
+		if len(tags) == 0 {
+			return false
+		}
+		for _, tag := range tags {
+			switch tag {
+			case "work-in", "work-in_ipv4", "work-in_ipv6":
+			default:
+				return false
+			}
+		}
+		return true
+	}
+	first, fallback, spare := -1, -1, -1
+	for i, rule := range tmpl.Routing.Rules {
+		if matches(rule.InboundTag) {
+			if rule.OutboundTag == "direct" && len(rule.Domain) > 0 && first == -1 {
+				first = i
+			}
+			if rule.OutboundTag == "work" && rule.Domain == nil && rule.IP == nil &&
+				rule.Port == "" && rule.Network == "" && fallback == -1 {
+				fallback = i
+			}
+		}
+		if rule.OutboundTag == "proxy" && rule.Port == "0-65535" && len(rule.InboundTag) == 0 {
+			spare = i
+		}
+	}
+	if first == -1 || fallback == -1 {
+		t.Fatalf("custom inbound routingA rules = %+v, want the parsed rule and a fallback to work", tmpl.Routing.Rules)
+	}
+	if fallback < first {
+		t.Fatalf("fallback rule at %d precedes the parsed rule at %d: %+v", fallback, first, tmpl.Routing.Rules)
+	}
+	if spare != -1 && fallback > spare {
+		t.Fatalf("fallback rule at %d is shadowed by the spare proxy rule at %d: %+v", fallback, spare, tmpl.Routing.Rules)
+	}
+}
+
 func TestTemplateCustomInboundDirectToEmptyGroupOmitsMissingOutboundRule(t *testing.T) {
 	withPorts(t)
 	previous := configure.GetCustomInbounds()

@@ -271,6 +271,17 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 						t.Routing.Rules = append(t.Routing.Rules, rules...)
 					}
 				}
+				// The form's group is the fallback for traffic no rule matched;
+				// default: and outbound: lines in the text are ignored.
+				if _, ok := t.outNames()[ci.Outbound]; !ok {
+					log.Warn("setInbound: custom inbound %s is bound to outbound %q, which has no connected servers; skipping its fallback rule", ci.Tag, ci.Outbound)
+					break
+				}
+				t.Routing.Rules = append(t.Routing.Rules, coreObj.RoutingRule{
+					Type:        "field",
+					OutboundTag: ci.Outbound,
+					InboundTag:  []string{ci.Tag},
+				})
 			}
 		}
 	}
