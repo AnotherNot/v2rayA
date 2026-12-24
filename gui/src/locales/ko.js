@@ -305,6 +305,8 @@ export default {
         "포트 공유는 내장 SOCKS/HTTP 인바운드를 모든 인터페이스에 바인딩합니다. 이 사용자 이름과 비밀번호로 보호되며, 둘 다 없으면 포트는 127.0.0.1에 남습니다.",
       portSharingCredentials:
         "아래에 사용자 이름과 비밀번호를 설정하세요. 그렇지 않으면 프록시 포트는 루프백에 남습니다.",
+      ipForward:
+        "Linux 커널의 net.ipv4.ip_forward = 1 값을 씁니다. 포워딩 없이는 커널이 다른 호스트로 향하는 패킷을 버리므로, 라우터나 게이트웨이로 쓰이는 컴퓨터는 전달 트래픽을 투명 프록시로 넘길 수 없습니다. 이 컴퓨터 자체의 트래픽에는 필요하지 않습니다.",
       inboundSniffing:
         "인바운드 트래픽을 스니핑합니다. 활성화하지 않으면 일부 트래픽이 올바르게 분할되지 않을 수 있습니다.",
       routeOnly:
@@ -344,10 +346,9 @@ export default {
     portHttpWithPac: "HTTP 포트(규칙 포함)",
     portVmess: "VMess 포트(규칙 포함)",
     portVmessLink: "VMess 포트 링크",
-    portApi: "API 포트 (0이면 무작위)",
-    apiServices: "활성화된 API 서비스",
+    portApi: "코어 API 포트 (0이면 무작위)",
     apiServicesHint:
-      "LoggerService(코어 로그)와 StatsService(트래픽 통계)는 항상 켜져 있습니다. 로그 페이지와 대시보드에 필요합니다.",
+      "API 포트는 127.0.0.1의 코어 자체 gRPC API이며 v2rayA의 웹 포트 2017이 아닙니다. v2rayA는 이를 코어 로그(LoggerService), 트래픽 통계(StatsService), 그룹 지연(ObservatoryService)에 사용합니다. HandlerService는 handler와 outbound를 추가/삭제하는 코어의 외부 제어 API이지만 노출하지 않습니다. 루프백 포트에는 인증이 없어 접근할 수 있는 모든 것이 라우팅을 바꿀 수 있기 때문입니다.",
     noVmessLink: "VMess 링크가 없습니다. VMess 포트를 설정하고 먼저 저장하세요",
     saveFailed: "주소 및 포트 설정 저장 실패: {message}",
     messages: [
@@ -799,6 +800,8 @@ export default {
   sharing: {
     copied: "링크가 복사되었습니다",
     copyFailed: "복사 실패. 텍스트를 선택하여 수동으로 복사하세요",
+    qrTooLong:
+      "이 링크는 너무 길어 QR 코드에 맞지 않습니다. 대신 아래 링크를 복사하세요.",
     serverTitle: "서버 공유",
     subscriptionTitle: "구독 공유",
     failed: "공유 링크 생성 실패: {message}",

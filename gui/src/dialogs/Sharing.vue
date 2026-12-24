@@ -22,19 +22,33 @@ const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const notify = useNotify();
 const canvas = ref<HTMLCanvasElement | null>(null);
+const qrTooLong = ref(false);
+const levels = ["H", "M", "L"] as const;
 
-onMounted(() => {
+onMounted(async () => {
+  const element = canvas.value;
+  if (!element) return;
   const data =
     props.type === "subscription"
       ? "sub://" + Base64.encode(props.link)
       : props.link;
-  if (canvas.value)
-    QRCode.toCanvas(
-      canvas.value,
-      data,
-      { errorCorrectionLevel: "H", width: 240 },
-      () => {},
-    );
+  // Long links overflow at H; step down until the data fits a QR symbol.
+  for (const errorCorrectionLevel of levels) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        QRCode.toCanvas(
+          element,
+          data,
+          { errorCorrectionLevel, width: 240 },
+          (error) => (error ? reject(error) : resolve()),
+        );
+      });
+      return;
+    } catch {
+      // try the next level
+    }
+  }
+  qrTooLong.value = true;
 });
 
 async function copy() {
@@ -56,7 +70,11 @@ async function copy() {
       }}</v-card-subtitle>
     </v-card-item>
     <v-card-text class="px-6">
+      <v-alert v-if="qrTooLong" type="info" variant="tonal" class="mb-4">{{
+        t("sharing.qrTooLong")
+      }}</v-alert>
       <v-sheet
+        v-else
         color="surface-container-lowest"
         rounded="lg"
         class="qr mx-auto mb-4"

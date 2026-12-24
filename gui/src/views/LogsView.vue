@@ -227,6 +227,7 @@ defineExpose({ sync: () => stream.fetch() });
 /* the pane fills what the toolbar leaves of the viewport */
 .logs__scroll {
   height: max(320px, calc(100dvh - 300px));
+  overflow-x: auto;
 }
 .logs__pane:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
@@ -238,6 +239,8 @@ defineExpose({ sync: () => stream.fetch() });
   height: 28px;
   padding: 0 8px;
   white-space: nowrap;
+  width: max-content;
+  min-width: 100%;
 }
 .logs__row--wrap {
   height: auto;
@@ -245,6 +248,8 @@ defineExpose({ sync: () => stream.fetch() });
   white-space: pre-wrap;
   word-break: break-word;
   padding: 4px 8px;
+  width: auto;
+  min-width: 0;
 }
 .logs__number {
   min-width: 3em;

@@ -27,17 +27,9 @@ const ports = reactive({
   vmess: "0",
   api: "0",
 });
-const services = ref<string[]>(["LoggerService"]);
-const supportedServices = ["HandlerService", "LoggerService", "StatsService"];
-// LoggerService feeds the Logs page, StatsService feeds the dashboard
-// traffic: the backend and the config generator keep both on no matter
-// what is stored, so the menu locks them instead of offering removal.
-const lockedServices = ["LoggerService", "StatsService"];
-const serviceItems = supportedServices.map((name) => ({
-  title: name,
-  value: name,
-  props: lockedServices.includes(name) ? { disabled: true } : {},
-}));
+// The config generator exposes these two itself; anything stored in the
+// api services list is ignored, so the dialog only reports them.
+const apiServices = ["LoggerService", "StatsService"];
 const vmessLink = ref("");
 const loading = ref(true);
 const backendReady = ref(false);
@@ -82,9 +74,6 @@ onMounted(async () => {
     for (const { key } of fields) {
       ports[key] = String(key === "api" ? res.api.port : res[key]);
     }
-    services.value = [
-      ...new Set([...(res.api.services ?? []), ...lockedServices]),
-    ];
     vmessLink.value = res.vmessLink ?? "";
     backendReady.value = true;
   } catch (err) {
@@ -133,7 +122,7 @@ async function save(event: Event) {
         vmess: parseInt(ports.vmess),
         api: {
           port: parseInt(ports.api),
-          services: [...new Set([...services.value, ...lockedServices])],
+          services: apiServices,
         },
       });
       store.setBackendAddress(nextAddress);
@@ -206,20 +195,10 @@ async function save(event: Event) {
                 dir="ltr"
               />
             </v-col>
-            <v-col cols="12">
-              <v-select
-                v-model="services"
-                :items="serviceItems"
-                :label="t('customAddressPort.apiServices')"
-                :hint="t('customAddressPort.apiServicesHint')"
-                persistent-hint
-                multiple
-                chips
-                :disabled="saving"
-                dir="ltr"
-              />
-            </v-col>
           </v-row>
+          <p class="md3-body-small text-on-surface-variant mt-1 mb-2">
+            {{ t("customAddressPort.apiServicesHint") }}
+          </p>
           <v-btn
             v-if="Number(ports.vmess) > 0 && vmessLink"
             variant="text"

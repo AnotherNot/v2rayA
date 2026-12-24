@@ -3,7 +3,7 @@ import vue from "@vitejs/plugin-vue";
 import vuetify from "vite-plugin-vuetify";
 import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
-import { Marked, type Tokens, type RendererThis } from "marked";
+import { Marked, Renderer, type Tokens, type RendererThis } from "marked";
 import type { Plugin } from "vite";
 import en from "./src/locales/en.js";
 
@@ -36,6 +36,11 @@ function markdown(): Plugin {
       },
       html({ text }: Tokens.HTML | Tokens.Tag): string {
         return escapeHTML(text);
+      },
+      // a wide table scrolls inside its article instead of widening the page
+      table(token: Tokens.Table): string {
+        const table = Renderer.prototype.table.call(this, token);
+        return `<div class="docs__table">\n${table}</div>\n`;
       },
     },
   });

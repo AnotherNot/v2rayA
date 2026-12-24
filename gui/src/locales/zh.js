@@ -300,6 +300,8 @@ export default {
         "端口共享会让内置 SOCKS 和 HTTP 入站监听所有接口。它们由这组用户名和密码保护；缺少任一项时端口仍留在 127.0.0.1。",
       portSharingCredentials:
         "请在下方设置用户名和密码，否则代理端口将保持在回环地址。",
+      ipForward:
+        "写入 Linux 内核参数 net.ipv4.ip_forward = 1。关闭转发时内核会丢弃发往其他主机的数据包，因此作为路由器或网关的机器无法把转发流量交给透明代理。本机自身流量不需要它。",
       inboundSniffing: "嗅探入站域名，如不开启，可能导致部分域名分流错误",
       routeOnly: "嗅探到的域名仅用于路由判断；连接本身仍发往原始地址",
       gfwlist: "该时间是指本地文件最后修改时间，因此可能会领先最新版本",
@@ -335,10 +337,9 @@ export default {
     portHttpWithPac: "http端口(带分流规则)",
     portVmess: "VMess端口(带分流规则)",
     portVmessLink: "VMess端口链接",
-    portApi: "Api 端口（0 表示随机）",
-    apiServices: "API 启用服务",
+    portApi: "内核 API 端口（0 表示随机）",
     apiServicesHint:
-      "LoggerService（核心日志）和 StatsService（流量统计）始终启用：日志页面和仪表盘需要它们。",
+      "API 端口是内核自己的 gRPC API，只监听 127.0.0.1，并不是 v2rayA 的网页端口 2017：v2rayA 用它获取内核日志（LoggerService）、流量统计（StatsService）和分组延迟（ObservatoryService）。HandlerService 是内核对外控制 API，可添加或删除 handler 与出站；v2rayA 不开放它，因为回环端口没有认证，任何能访问它的程序都能改写路由。",
     noVmessLink: "没有 VMess 链接，请先设置 VMess 端口并保存",
     saveFailed: "无法保存地址和端口设置：{message}",
     messages: [
@@ -781,6 +782,7 @@ export default {
   sharing: {
     copied: "链接已复制",
     copyFailed: "无法复制链接，请手动选中后复制",
+    qrTooLong: "此链接过长，无法生成二维码。请改为复制下方的链接。",
     serverTitle: "分享节点",
     subscriptionTitle: "分享订阅",
     failed: "无法创建分享链接：{message}",

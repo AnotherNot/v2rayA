@@ -512,7 +512,14 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openHash));
               @mouseleave="hovering = false"
               @click="toggleRunning"
             >
-              {{ statusText }}
+              <span class="bar__status">
+                <span
+                  v-for="label in statusLabels"
+                  :key="label"
+                  :class="{ 'bar__status-label--hidden': label !== statusText }"
+                  >{{ label }}</span
+                >
+              </span>
             </v-btn>
             <ShellMenus variant="icons" />
           </div>
@@ -525,6 +532,9 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openHash));
               'dashboard',
               'proxies',
               'subscriptions',
+              'settings',
+              'logs',
+              'docs',
             ].includes(store.view),
           }"
         >
@@ -591,11 +601,11 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", openHash));
 }
 /* Material's margins: 16 dp on compact, 24 dp from medium. The page is one
    width on every view, so the header's buttons stay put when the view
-   changes; the body of a reading view stays at a readable width. */
+   changes; About keeps a readable width. */
 .page {
   padding: 16px;
   margin: 0 auto;
-  max-width: 1400px;
+  max-width: 1600px;
 }
 .page__body {
   max-width: 1040px;

@@ -111,8 +111,8 @@ beforeEach(() => {
   vi.mocked(putSubscription).mockResolvedValue(response());
   vi.mocked(putOutboundSelection).mockResolvedValue(response());
   vi.mocked(putOutboundConnections).mockResolvedValue(response());
-  // the tile pings the members once on arrival; a test that wants a
-  // result arranges it after the mount
+  // the tile probes only from its button; a test that wants a result
+  // arranges it after the mount
   vi.mocked(getNodeLatency).mockResolvedValue({ whiches: [] });
   vi.mocked(getTouch).mockResolvedValue(response());
   vi.mocked(getSetting).mockResolvedValue({
@@ -166,6 +166,19 @@ describe("dashboard", () => {
     useAppStore().outboundName = "work";
     await flushPromises();
     expect(wrapper.get(".dashboard-connection").text()).toContain("Subscribed");
+  });
+
+  test("does not probe latency on mount and probes from the button", async () => {
+    wrapper = mountWithApp(DashboardView);
+    await flushPromises();
+    expect(getNodeLatency).not.toHaveBeenCalled();
+    await wrapper
+      .get(".dashboard-latency")
+      .findAll("button")
+      .find((b) => b.text() === "Test latency")!
+      .trigger("click");
+    await flushPromises();
+    expect(getNodeLatency).toHaveBeenCalledOnce();
   });
 
   test("keeps the confirmed state while starting and prevents duplicate requests", async () => {

@@ -26,9 +26,9 @@ const busy = ref(false);
 
 const source = computed(() => props.source);
 const configured = computed(() => !!source.value?.url);
-// A source that is not set up yet has nothing to collapse, so its form is open
-// on arrival; a configured one stays closed until it is asked for.
-const expanded = ref(!configured.value);
+// The panel starts collapsed in both cases, whether or not a source is
+// configured; opening it is how the form is reached.
+const expanded = ref(false);
 const version = computed(() => source.value?.version ?? "");
 const items = computed<RoutingSourceItem[]>(
   () => (source.value?.items ?? []) as RoutingSourceItem[],

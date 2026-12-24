@@ -25,25 +25,35 @@ const store = useAppStore();
       <BrandShape :size="56" />
     </div>
     <nav class="rail__items" :aria-label="t('common.menu')">
-      <v-btn
+      <v-tooltip
         v-for="d in destinations"
         :key="d.view"
-        variant="text"
-        stacked
-        height="56"
-        class="rail__item"
-        :class="{ 'rail__item--active': store.view === d.view }"
-        :aria-current="store.view === d.view ? 'page' : undefined"
-        @click="store.view = d.view"
+        :text="t(d.label)"
+        location="end"
+        :offset="12"
+        open-on-focus
       >
-        <span class="rail__indicator">
-          <v-icon
-            :icon="store.view === d.view ? d.activeIcon : d.icon"
-            size="24"
-          />
-        </span>
-        <span class="md3-label-medium rail__label">{{ t(d.label) }}</span>
-      </v-btn>
+        <template #activator="{ props: tip }">
+          <v-btn
+            v-bind="tip"
+            variant="text"
+            stacked
+            height="56"
+            class="rail__item"
+            :class="{ 'rail__item--active': store.view === d.view }"
+            :aria-current="store.view === d.view ? 'page' : undefined"
+            @click="store.view = d.view"
+          >
+            <span class="rail__indicator">
+              <v-icon
+                :icon="store.view === d.view ? d.activeIcon : d.icon"
+                size="24"
+              />
+            </span>
+            <span class="md3-label-medium rail__label">{{ t(d.label) }}</span>
+          </v-btn>
+        </template>
+      </v-tooltip>
     </nav>
     <template v-if="foldable" #append>
       <v-btn
@@ -92,6 +102,9 @@ const store = useAppStore();
 }
 .rail__item :deep(.v-btn__content) {
   gap: 4px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 .rail__item--active {
   color: rgb(var(--v-theme-on-surface));
@@ -115,5 +128,10 @@ const store = useAppStore();
 .rail__label {
   text-transform: none;
   letter-spacing: 0.5px;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

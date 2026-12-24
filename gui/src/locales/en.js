@@ -306,6 +306,8 @@ export default {
         "Port sharing binds the built-in SOCKS and HTTP inbounds to every interface. They are protected by this username and password; without both, the ports stay on 127.0.0.1.",
       portSharingCredentials:
         "Set a username and password below, otherwise the proxy ports stay on loopback.",
+      ipForward:
+        "Writes net.ipv4.ip_forward = 1 in the Linux kernel. Without forwarding the kernel drops packets addressed to other hosts, so a machine used as a router or gateway cannot hand forwarded traffic to the transparent proxy. The machine's own traffic does not need it.",
       inboundSniffing:
         "Sniff inbound traffic. If it is not turned on, some traffic may not be diverted correctly.",
       routeOnly:
@@ -346,10 +348,9 @@ export default {
     portHttpWithPac: "Port of HTTP(with Rule)",
     portVmess: "Port of VMess(with Rule)",
     portVmessLink: "Link of VMess port",
-    portApi: "Port of api (0 for random)",
-    apiServices: "Enabled api service",
+    portApi: "Port of core API (0 for random)",
     apiServicesHint:
-      "LoggerService (core logs) and StatsService (traffic statistics) stay on: the Logs page and the dashboard need them.",
+      "The API port is the core's own gRPC API on 127.0.0.1, not v2rayA's web port 2017: v2rayA uses it for core logs (LoggerService), traffic statistics (StatsService) and group latency (ObservatoryService). HandlerService — the core's external control API for adding or removing handlers and outbounds — is not exposed: the loopback port has no authentication, and anything that reached it could rewrite routing.",
     noVmessLink: "No VMess link yet. Set a VMess port and save first",
     saveFailed: "Failed to save address and port settings: {message}",
     messages: [
@@ -808,6 +809,8 @@ export default {
   sharing: {
     copied: "Link copied",
     copyFailed: "Copy failed. Select the text and copy it manually",
+    qrTooLong:
+      "This link is too long to fit in a QR code. Copy the link below instead.",
     serverTitle: "Share Server",
     subscriptionTitle: "Share Subscription",
     failed: "Failed to create sharing link: {message}",

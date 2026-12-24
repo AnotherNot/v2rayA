@@ -313,6 +313,8 @@ export default {
         "O compartilhamento de portas liga os inbounds SOCKS e HTTP internos a todas as interfaces. Eles são protegidos por este usuário e senha; sem os dois, as portas ficam em 127.0.0.1.",
       portSharingCredentials:
         "Defina um usuário e uma senha abaixo; caso contrário, as portas do proxy ficam no loopback.",
+      ipForward:
+        "Grava net.ipv4.ip_forward = 1 no kernel Linux. Sem o encaminhamento, o kernel descarta pacotes destinados a outros hosts, então uma máquina usada como roteador ou gateway não consegue entregar o tráfego encaminhado ao proxy transparente. O tráfego da própria máquina não precisa disso.",
       inboundSniffing:
         "Inspeciona o tráfego de entrada. Se estiver desativado, parte do tráfego poderá não ser redirecionada corretamente.",
       routeOnly:
@@ -351,10 +353,9 @@ export default {
     portHttpWithPac: "Porta do HTTP (com regras)",
     portVmess: "Porta do VMess (com regras)",
     portVmessLink: "Link da porta VMess",
-    portApi: "Porta da API (0 para aleatória)",
-    apiServices: "Serviços de API ativados",
+    portApi: "Porta da API do núcleo (0 para aleatória)",
     apiServicesHint:
-      "LoggerService (registros do núcleo) e StatsService (estatísticas de tráfego) ficam sempre ativados: a página de registros e o painel precisam deles.",
+      "A porta da API é a própria API gRPC do núcleo em 127.0.0.1, não a porta web do v2rayA (2017): o v2rayA a usa para registros do núcleo (LoggerService), estatísticas de tráfego (StatsService) e latência dos grupos (ObservatoryService). O HandlerService — API de controle externa do núcleo para adicionar ou remover handlers e saídas — não é exposto: a porta de loopback não tem autenticação, e qualquer coisa que a alcançasse poderia reescrever o roteamento.",
     noVmessLink:
       "Ainda não há um link VMess. Defina uma porta VMess e salve primeiro.",
     saveFailed:
@@ -819,6 +820,8 @@ export default {
   sharing: {
     copied: "Link copiado",
     copyFailed: "Falha ao copiar. Selecione o texto e copie manualmente",
+    qrTooLong:
+      "Este link é longo demais para caber em um QR code. Copie o link abaixo.",
     serverTitle: "Compartilhar servidor",
     subscriptionTitle: "Compartilhar assinatura",
     failed: "Falha ao criar o link de compartilhamento: {message}",
