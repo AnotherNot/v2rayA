@@ -470,7 +470,7 @@ describe("the DNS settings dialog", () => {
     api.putSetting.mockRejectedValue(new Error("mode refused"));
     const w = mountWithApp(Dns);
     await flushPromises();
-    await servers(w)[0].setValue("1.1.1.1");
+    await servers(w)[0].setValue("192.0.2.53");
     await chooseMode(w, en.dns.modeService);
     await w.get("form").trigger("submit");
     await flushPromises();
@@ -497,16 +497,16 @@ describe("the DNS settings dialog", () => {
     api.putDnsRules.mockRejectedValueOnce(new Error("DNS rejected"));
     const w = mountWithApp(Dns);
     await flushPromises();
-    await servers(w)[0].setValue("1.1.1.1");
+    await servers(w)[0].setValue("192.0.2.53");
     await w.get("form").trigger("submit");
     await flushPromises();
     expect(w.emitted("close")).toBeUndefined();
     expect(noticeState.current?.text).toContain("DNS rejected");
-    expect(servers(w)[0].element.value).toBe("1.1.1.1");
+    expect(servers(w)[0].element.value).toBe("192.0.2.53");
     await w.get("form").trigger("submit");
     await flushPromises();
     expect(api.putDnsRules).toHaveBeenLastCalledWith([
-      { ...stored[0], server: "1.1.1.1" },
+      { ...stored[0], server: "192.0.2.53" },
       stored[1],
     ]);
     expect(w.emitted("close")).toEqual([[]]);
@@ -592,7 +592,7 @@ describe("the DNS settings dialog", () => {
     const w = mountWithApp(Dns);
     await flushPromises();
     await chooseMode(w, en.dns.modeService);
-    await servers(w)[0].setValue("1.1.1.1");
+    await servers(w)[0].setValue("192.0.2.53");
     await button(w, en.operations.cancel).trigger("click");
     await flushPromises();
     expect(api.putDnsRules).not.toHaveBeenCalled();
