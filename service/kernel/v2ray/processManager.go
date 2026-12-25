@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
@@ -416,7 +415,6 @@ func (m *CoreProcessManager) Start(t *Template) (err error) {
 	// Phase 1 (pre-lock): lightweight checks that do not depend on whether a
 	// previous process is running.  Port occupancy is checked by NewProcess
 	// after the old process has been stopped.
-	resolv.CheckResolvConf()
 	if (t.Setting.Transparent == configure.TransparentBlocklist || t.Setting.RulePortMode == configure.BlocklistMode) && !asset.DoesV2rayAssetExist(asset.BlocklistAsset) {
 		_ = t.Close()
 		return asset.GFWListMissingError()

@@ -264,6 +264,34 @@ func directDnsServers() []string {
 
 func init() {
 	resolv.PreferredServers = directDnsServers
+	resolv.PublicFallbackEnabled = func() bool {
+		return configure.ResolveDnsFallbackMode(configure.GetSettingNotNil()) == configure.DnsFallbackSystemPublic
+	}
+}
+
+// selectNodeUpstream picks the first usable non-loopback direct or system
+// bootstrap server for the automatic node rule. In system mode it never
+// returns a public resolver; system+public may fall back to the centralized
+// primary public server.
+func selectNodeUpstream(mode configure.DnsFallbackMode, direct, bootstrap []string) (addr string, public bool) {
+	candidates := make([]string, 0, len(direct)+len(bootstrap))
+	candidates = append(candidates, direct...)
+	candidates = append(candidates, bootstrap...)
+	for _, s := range candidates {
+		host, port, err := net.SplitHostPort(s)
+		if err != nil {
+			host, port = s, "53"
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() {
+			continue
+		}
+		return net.JoinHostPort(host, port), false
+	}
+	if mode == configure.DnsFallbackSystemPublic {
+		return resolv.PrimaryPublicFallbackServer(), true
+	}
+	return "", false
 }
 
 // generateDnsModuleConfig 生成新 DNS 模块的 JSON 配置，嵌入 xray JSON 配置文件。
@@ -291,8 +319,10 @@ func (t *Template) generateDnsModuleConfig(serverInfos []serverInfo) error {
 
 	// 读取当前系统 DNS（保存原始配置，用于 v2raya-core 的 bootstrap 解析）。
 	// 此时 /etc/resolv.conf 尚未被劫持，读取的是真实的系统 DNS。
-	// 规则里直连的明文上游排在其后，公共 DNS 只在这些都不可用时才轮到。
-	bootstrapDns := common.Deduplicate(append(getSystemDnsServers(), directDnsServers()...))
+	// 规则里直连的明文上游排在其后；公共 DNS 回退组只由 dnsFallbackMode 决定。
+	directServers := directDnsServers()
+	bootstrapDns := common.Deduplicate(append(getSystemDnsServers(), directServers...))
+	fallbackMode := configure.ResolveDnsFallbackMode(setting)
 
 	// Balancer group tags have no outbound handler: the DNS module must not
 	// force them on the dispatcher but send them through the local SOCKS
@@ -331,6 +361,9 @@ func (t *Template) generateDnsModuleConfig(serverInfos []serverInfo) error {
 		"egress_interface": TunEgressInterfaceIfTun(setting),
 		"upstreams":        make([]map[string]interface{}, 0),
 		"rules":            make([]map[string]interface{}, 0),
+	}
+	if fallbackMode == configure.DnsFallbackSystemPublic {
+		cfg["bootstrap_fallback_dns"] = resolv.PublicFallbackServers()
 	}
 
 	// 应用默认值
@@ -587,33 +620,32 @@ func (t *Template) generateDnsModuleConfig(serverInfos []serverInfo) error {
 	}
 	nodeDomains = common.Deduplicate(nodeDomains)
 	if len(nodeDomains) > 0 {
-		nodeUpstreamAddr := "1.0.0.1:53"
-		for _, s := range append(directDnsServers(), bootstrapDns...) {
-			if host, _, err := net.SplitHostPort(s); err == nil {
-				if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() {
-					nodeUpstreamAddr = s
-					break
-				}
+		nodeUpstreamAddr, nodeUpstreamPublic := selectNodeUpstream(fallbackMode, directServers, bootstrapDns)
+		if nodeUpstreamAddr == "" {
+			log.Warn("Node domains %v need a resolver, but no direct or system DNS server is usable and public fallback is disabled (dnsFallbackMode=system); skipping the automatic node DNS rule", nodeDomains)
+		} else {
+			if nodeUpstreamPublic {
+				log.Warn("Node domains %v have no direct or system DNS server; using public fallback %s for their automatic rule", nodeDomains, nodeUpstreamAddr)
 			}
+			// 不能 append 到末尾：模块以最后一个非 bootstrap 上游作为默认上游
+			upstreams = append([]map[string]interface{}{{
+				"id":        "upstream-node",
+				"addr":      nodeUpstreamAddr,
+				"protocol":  "udp",
+				"proxy_tag": "direct",
+				"bootstrap": false,
+			}}, upstreams...)
+			rulesList = append([]map[string]interface{}{{
+				"id":            "rule-node",
+				"upstream":      "upstream-node",
+				"action":        "route",
+				"policy":        "single",
+				"domain":        nil,
+				"domain_suffix": nodeDomains,
+				"ip":            nil,
+				"client_ip":     nil,
+			}}, rulesList...)
 		}
-		// 不能 append 到末尾：模块以最后一个非 bootstrap 上游作为默认上游
-		upstreams = append([]map[string]interface{}{{
-			"id":        "upstream-node",
-			"addr":      nodeUpstreamAddr,
-			"protocol":  "udp",
-			"proxy_tag": "direct",
-			"bootstrap": false,
-		}}, upstreams...)
-		rulesList = append([]map[string]interface{}{{
-			"id":            "rule-node",
-			"upstream":      "upstream-node",
-			"action":        "route",
-			"policy":        "single",
-			"domain":        nil,
-			"domain_suffix": nodeDomains,
-			"ip":            nil,
-			"client_ip":     nil,
-		}}, rulesList...)
 	}
 
 	var subscriptionUpstreams, subscriptionRules []map[string]interface{}

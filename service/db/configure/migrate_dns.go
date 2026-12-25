@@ -76,6 +76,12 @@ func MigrateSetting(setting *Setting) {
 	} else {
 		setting.DnsHijack = No
 	}
+	// Older configurations predate the fallback mode. Keep public fallback
+	// available by default; ResolveDnsFallbackMode fails closed for values it
+	// does not recognise.
+	if setting.DnsFallbackMode == "" {
+		setting.DnsFallbackMode = DnsFallbackSystemPublic
+	}
 
 	// 监听地址默认值
 	if setting.DnsListenAddr == "" {

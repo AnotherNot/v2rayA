@@ -26,6 +26,7 @@ type Setting struct {
 	Transparent                        TransparentMode `json:"transparent"`
 	DnsHijack                          DefaultYesNo    `json:"dnsHijack"`
 	DnsMode                            DnsMode         `json:"dnsMode"`
+	DnsFallbackMode                    DnsFallbackMode `json:"dnsFallbackMode"`
 	IpForward                          bool            `json:"ipforward"`
 	RouteOnly                          bool            `json:"routeOnly"`
 	PortSharing                        bool            `json:"portSharing"`
@@ -68,6 +69,7 @@ func NewSetting() (setting *Setting) {
 		InboundSniffing:                    "http,tls,quic",
 		Transparent:                        TransparentClose,
 		DnsHijack:                          Yes,
+		DnsFallbackMode:                    DnsFallbackSystemPublic,
 		IpForward:                          ipforward.IsIpForwardOn(),
 		PortSharing:                        false,
 		TransparentType:                    TransparentRedirect,

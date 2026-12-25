@@ -20,7 +20,6 @@ import (
 	"github.com/v2rayA/v2rayA/common/httpClient"
 	"github.com/v2rayA/v2rayA/common/netguard"
 	"github.com/v2rayA/v2rayA/common/redact"
-	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/ipforward"
@@ -345,7 +344,6 @@ func UpdateSubscriptionWithOptions(index int, disconnectIfNecessary bool, option
 	if err != nil {
 		return err
 	}
-	resolv.CheckResolvConf()
 	subscriptionInfos, meta, err := resolveSubscriptionWithContext(context.Background(), addr, c)
 	if err != nil {
 		log.Warn("Subscription fetch failed: %v", err)

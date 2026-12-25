@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/v2rayA/v2rayA/common/resolv"
+	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
@@ -78,14 +80,63 @@ func (h *ResolvHijacker) Close() error {
 const HijackFlag = "# v2rayA DNS hijack"
 
 // fallbackResolver is the nameserver behind the module's: the first direct
-// port-53 upstream of the DNS rules, a public one when there is none.
+// port-53 upstream of the DNS rules, then the original system nameserver
+// saved in the backup, then the centralized primary public fallback only when
+// the setting allows it. In system mode it may return empty.
 func fallbackResolver() string {
 	for _, s := range directDnsServers() {
 		if host, port, err := net.SplitHostPort(s); err == nil && port == "53" {
 			return host
 		}
 	}
-	return "1.0.0.1"
+	if host := savedSystemNameserver(); host != "" {
+		return host
+	}
+	if configure.ResolveDnsFallbackMode(configure.GetSettingNotNil()) == configure.DnsFallbackSystemPublic {
+		return resolv.PrimaryPublicFallbackHost()
+	}
+	return ""
+}
+
+// savedSystemNameserver reads the original system nameserver that
+// backupResolv recorded, either inline or through the saved symlink target.
+func savedSystemNameserver() string {
+	b, err := os.ReadFile(resolvBackupPath)
+	if err != nil {
+		return ""
+	}
+	content := string(b)
+	trimmed := strings.TrimSpace(content)
+	switch {
+	case strings.HasPrefix(content, symlinkMarker):
+		target := strings.TrimSpace(strings.TrimPrefix(content, symlinkMarker))
+		if target == "" {
+			return ""
+		}
+		b, err = os.ReadFile(target)
+		if err != nil {
+			return ""
+		}
+		content = string(b)
+	case strings.HasPrefix(trimmed, emptyMarker), strings.HasPrefix(trimmed, missingMarker):
+		return ""
+	}
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "nameserver") {
+			continue
+		}
+		parts := strings.Fields(line)
+		if len(parts) < 2 {
+			continue
+		}
+		ip := net.ParseIP(parts[1])
+		if ip == nil || ip.IsUnspecified() || parts[1] == "127.2.0.17" {
+			continue
+		}
+		return ip.String()
+	}
+	return ""
 }
 
 const (
@@ -115,9 +166,11 @@ func (h *ResolvHijacker) HijackResolv() error {
 			log.Warn("DNS hijack: cannot replace the %v link: %v", resolvPath, err)
 		}
 	}
-	err := writeFileAtomic(resolvPath,
-		[]byte(HijackFlag+"\nnameserver 127.2.0.17\nnameserver "+fallbackResolver()+"\n"),
-	)
+	content := HijackFlag + "\nnameserver 127.2.0.17\n"
+	if fallback := fallbackResolver(); fallback != "" {
+		content += "nameserver " + fallback + "\n"
+	}
+	err := writeFileAtomic(resolvPath, []byte(content))
 	if err != nil {
 		err = fmt.Errorf("failed to hijackDNS: [write] %v", err)
 	}
@@ -301,12 +354,16 @@ func removeResolvHijacker() {
 		hijacker.Close()
 		if hijacker.localDNS && !restoreResolv() {
 			// No usable backup: leave a working resolver behind rather than a
-			// file pointing at a listener that is gone.
-			log.Warn("DNS hijack: no backup of %v to restore, writing public resolvers instead", resolvPath)
-			os.WriteFile(resolvPath,
-				[]byte(HijackFlag+"\nnameserver "+fallbackResolver()+"\n"),
-				os.FileMode(0644),
-			)
+			// file pointing at a listener that is gone. Public fallback is only
+			// written when the setting permits it.
+			content := HijackFlag + "\n"
+			if fallback := fallbackResolver(); fallback != "" {
+				log.Warn("DNS hijack: no backup of %v to restore, writing fallback resolver %s", resolvPath, fallback)
+				content += "nameserver " + fallback + "\n"
+			} else {
+				log.Warn("DNS hijack: no backup of %v to restore and public fallback is disabled; writing no nameserver", resolvPath)
+			}
+			os.WriteFile(resolvPath, []byte(content), os.FileMode(0644))
 		}
 		hijacker = nil
 	}
