@@ -395,12 +395,31 @@ export default {
       "The DNS module runs on its own address, but the system resolvers, the firewall DNS rules and the TUN relay are left alone. Use it when another program already points DNS at v2rayA.",
     modeHijackHelp:
       "The DNS module runs and v2rayA points the system's queries at it: the resolver is changed, port 53 is diverted and the rules below apply. Encrypted DNS is not intercepted.",
+    fallbackMode: "DNS Fallback Mode",
+    fallbackSystemPublic: "System DNS, then public DNS",
+    fallbackSystem: "System DNS only",
+    fallbackSystemPublicHelp:
+      "System DNS is queried first. Public DNS is queried only when every system DNS attempt fails at transport level (timeout, dial error, connection refused). Any DNS response — including NXDOMAIN, an empty answer, SERVFAIL or REFUSED — stops resolution and never queries public DNS.",
+    fallbackSystemHelp:
+      "Only system DNS and the direct upstreams you configure are used; public DNS is never queried. If system DNS is unavailable or blocked, bootstrapping upstream hostnames may fail and DNS startup or upstream resolution can degrade.",
+    fallbackRiskTitle: "Risks of each mode",
+    fallbackSystemPublicRisk:
+      "With system DNS then public DNS, when system DNS is broken or unreachable, hostnames being bootstrapped or queried may be sent to third-party public DNS providers (Alibaba, Tencent, Google, Cloudflare, Quad9, OpenDNS) and are visible to them. NXDOMAIN, NODATA, SERVFAIL and empty answers do not trigger public queries.",
+    fallbackSystemRisk:
+      "With system DNS only, no third-party public DNS is ever contacted, but if system DNS is unavailable, blocked or returns unusable or negative answers, bootstrapping upstream hostnames may fail and DNS module startup or upstream resolution can degrade.",
+    fallbackRuleNote:
+      "The default rule sending every non-private query to 1.0.0.1 through proxy is a separate, editable rule for Cloudflare. The fallback mode does not change DNS rules; edit or replace the rule to use another DNS server.",
+    fallbackInfoLabel: "DNS fallback risks",
     offKeepsRules:
       "{n} saved rules are kept and apply again when the mode is on.",
     saved: "DNS settings saved and applied",
     saveFailed: "Failed to save DNS settings: {message}",
     modeSaveFailed:
       "The DNS rules were saved, but the DNS mode was not: {message}",
+    fallbackSaveFailed:
+      "The DNS rules were saved, but the DNS fallback mode was not: {message}",
+    settingsSaveFailed:
+      "The DNS rules were saved, but the DNS settings were not: {message}",
     colServer: "DNS Server",
     colDomains: "Domain List",
     colOutbound: "Outbound",

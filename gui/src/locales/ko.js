@@ -393,11 +393,30 @@ export default {
       "DNS 모듈이 자체 주소에서 실행되지만 시스템 리졸버, 방화벽의 DNS 규칙, TUN 중계는 건드리지 않습니다. 다른 프로그램이 이미 DNS를 v2rayA로 보내고 있을 때 사용하세요.",
     modeHijackHelp:
       "DNS 모듈이 실행되고 v2rayA가 시스템 질의를 그것으로 보냅니다. 리졸버가 바뀌고 53번 포트가 전달되며 아래 규칙이 적용됩니다. 암호화된 DNS는 가로채지 않습니다.",
+    fallbackMode: "DNS 폴백 모드",
+    fallbackSystemPublic: "시스템 DNS 후 공용 DNS",
+    fallbackSystem: "시스템 DNS만",
+    fallbackSystemPublicHelp:
+      "시스템 DNS를 먼저 조회합니다. 공용 DNS는 모든 시스템 DNS 시도가 전송 계층에서 실패(시간 초과, 연결 오류, 연결 거부)할 때만 조회합니다. NXDOMAIN, 빈 응답, SERVFAIL, REFUSED 등 어떤 DNS 응답이든 해석을 멈추고 공용 DNS를 조회하지 않습니다.",
+    fallbackSystemHelp:
+      "시스템 DNS와 사용자가 구성한 직접 업스트림만 사용하며 공용 DNS는 조회하지 않습니다. 시스템 DNS를 사용할 수 없거나 차단되면 업스트림 호스트 이름의 부트스트랩이 실패할 수 있고 DNS 모듈 시작이나 업스트림 해석이 저하될 수 있습니다.",
+    fallbackRiskTitle: "각 모드의 위험",
+    fallbackSystemPublicRisk:
+      "시스템 DNS 후 공용 DNS 모드에서는 시스템 DNS가 고장 나거나 도달할 수 없을 때 부트스트랩 또는 조회 중인 호스트 이름이 제3자 공용 DNS 제공자(Alibaba, Tencent, Google, Cloudflare, Quad9, OpenDNS)로 전송되어 그들에게 보일 수 있습니다. NXDOMAIN, NODATA, SERVFAIL, 빈 응답은 공용 조회를 유발하지 않습니다.",
+    fallbackSystemRisk:
+      "시스템 DNS만 모드에서는 제3자 공용 DNS에 절대 접속하지 않지만, 시스템 DNS를 사용할 수 없거나 차단되었거나 사용 불가/부정 응답을 반환하면 업스트림 호스트 이름 부트스트랩이 실패할 수 있고 DNS 모듈 시작 또는 업스트림 해석이 저하될 수 있습니다.",
+    fallbackRuleNote:
+      "비공개가 아닌 모든 조회를 proxy를 통해 1.0.0.1로 보내는 기본 규칙은 Cloudflare를 위한 별도의 편집 가능한 규칙입니다. 폴백 모드는 DNS 규칙을 변경하지 않습니다. 다른 DNS 서버를 사용하려면 해당 규칙을 편집하거나 교체하세요.",
+    fallbackInfoLabel: "DNS 폴백 위험",
     offKeepsRules: "저장된 규칙 {n}개는 보관되며 모드를 켜면 다시 적용됩니다.",
     saved: "DNS 설정이 저장되고 적용되었습니다",
     saveFailed: "DNS 설정 저장 실패: {message}",
     modeSaveFailed:
       "DNS 규칙은 저장되었지만 DNS 모드는 저장하지 못했습니다: {message}",
+    fallbackSaveFailed:
+      "DNS 규칙은 저장되었지만 DNS 폴백 모드는 저장하지 못했습니다: {message}",
+    settingsSaveFailed:
+      "DNS 규칙은 저장되었지만 DNS 설정은 저장하지 못했습니다: {message}",
     colServer: "DNS 서버",
     colDomains: "도메인 목록",
     colOutbound: "아웃바운드",

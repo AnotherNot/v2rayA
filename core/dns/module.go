@@ -31,6 +31,9 @@ type DnsModule struct {
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
 	healthy     bool
+	// bootstrapExchange is the DNS exchange used for bootstrap resolution.
+	// Nil uses the marked UDP client; tests replace it with a deterministic seam.
+	bootstrapExchange func(addr, domain string) (*dns.Msg, error)
 }
 
 // NewDnsModule creates a new DnsModule with the given configuration.
@@ -50,6 +53,8 @@ func NewDnsModule(config *DnsModuleConfig) *DnsModule {
 		},
 		metrics:     NewDnsMetrics(),
 		diagnostics: nil, // 在 Start 中创建，因为需要引用 module 自身
+		// The default client is installed lazily in resolveBootstrap so tests
+		// can substitute an exchange without constructing a module listener.
 	}
 }
 
@@ -255,29 +260,73 @@ func selectDefaultUpstream(config *DnsModuleConfig) string {
 	return defaultUpstream
 }
 
+// defaultBootstrapExchange queries one bootstrap server for an A record.
+// newMarkedDnsClient sets SO_MARK=0x80 so the query bypasses iptables DNS
+// redirect rules; the bootstrap client only overrides the timeout so a dead
+// server fails fast and the next candidate is tried.
+func defaultBootstrapExchange(addr, domain string) (*dns.Msg, error) {
+	msg := new(dns.Msg)
+	msg.SetQuestion(dns.Fqdn(domain), dns.TypeA)
+	msg.RecursionDesired = true
+	client := newMarkedDnsClient("udp")
+	client.Timeout = 3 * time.Second
+	client.Dialer.Timeout = 3 * time.Second
+	resp, _, err := client.Exchange(msg, addr)
+	return resp, err
+}
+
+// firstUsableA returns the first non-loopback, non-unspecified A record.
+func firstUsableA(resp *dns.Msg) (string, bool) {
+	if resp == nil || resp.Rcode != dns.RcodeSuccess {
+		return "", false
+	}
+	for _, ans := range resp.Answer {
+		a, ok := ans.(*dns.A)
+		if !ok || a.A == nil {
+			continue
+		}
+		if a.A.IsLoopback() || a.A.IsUnspecified() {
+			continue
+		}
+		return a.A.String(), true
+	}
+	return "", false
+}
+
 // resolveBootstrap resolves a list of domain names using the system DNS.
 // Returns a map of domain → first resolved IP address.
-// This breaks the circular dependency: DNS upstream addresses that are domain names
-// need DNS resolution themselves, so we use the system resolver (/etc/resolv.conf).
+// Public fallback servers, when configured, are tried only after every system
+// DNS attempt failed at the transport level. Any DNS response from a system
+// server, including NXDOMAIN, NODATA, SERVFAIL, REFUSED or an unusable answer,
+// is final for that domain and suppresses the fallback.
 func (m *DnsModule) resolveBootstrap(domains []string) map[string]string {
 	resolved := make(map[string]string, len(domains))
 	if len(domains) == 0 {
 		return resolved
 	}
 
-	// 收集可用的 bootstrap DNS 服务器（优先级从高到低）：
-	// 1. 配置中保存的系统 DNS（劫持发生前由 v2rayA 读取）
-	// 2. /etc/resolv.conf 实时读取
-	// 3. 硬编码的著名公共 DNS（兜底）
-	sysServers := m.collectBootstrapDns()
-	if len(sysServers) == 0 {
+	// A system response is authoritative for the domain; the fallback group is
+	// used only when no system server produced any response.
+	sysServers, fallbackServers := m.collectBootstrapDns()
+	if len(sysServers) == 0 && len(fallbackServers) == 0 {
 		log.Printf("[dns module] warning: no DNS servers available for bootstrap resolution")
 		return resolved
 	}
+	if len(sysServers) > 0 {
+		log.Printf("[dns module] resolving %d bootstrap domains using %d system DNS servers", len(domains), len(sysServers))
+		for _, s := range sysServers {
+			log.Printf("[dns module]   bootstrap DNS: %s", s.String())
+		}
+	} else {
+		log.Printf("[dns module] warning: no system DNS servers available for bootstrap resolution")
+	}
+	if len(fallbackServers) > 0 {
+		log.Printf("[dns module] bootstrap: %d public fallback DNS servers configured", len(fallbackServers))
+	}
 
-	log.Printf("[dns module] resolving %d bootstrap domains using %d DNS servers", len(domains), len(sysServers))
-	for _, s := range sysServers {
-		log.Printf("[dns module]   bootstrap DNS: %s", s.String())
+	exchange := m.bootstrapExchange
+	if exchange == nil {
+		exchange = defaultBootstrapExchange
 	}
 
 	for _, domain := range domains {
@@ -288,115 +337,118 @@ func (m *DnsModule) resolveBootstrap(domains []string) map[string]string {
 			resolved[domain] = domain
 			continue
 		}
-		// 对每个 DNS 服务器尝试解析
+
+		gotSystemResponse := false
 		for _, srv := range sysServers {
 			addr := srv.String()
-			m := new(dns.Msg)
-			m.SetQuestion(dns.Fqdn(domain), dns.TypeA)
-			m.RecursionDesired = true
+			resp, err := exchange(addr, domain)
+			if err != nil || resp == nil {
+				log.Printf("[dns module] bootstrap: %s via system DNS %s failed: %v", domain, addr, err)
+				continue
+			}
+			// A valid DNS response ends resolution for this domain, whether or
+			// not it carries a usable A record: public fallback must not be
+			// queried after any answer from system DNS.
+			gotSystemResponse = true
+			if ip, ok := firstUsableA(resp); ok {
+				resolved[domain] = ip
+				log.Printf("[dns module] bootstrap resolved %s → %s via system DNS %s", domain, ip, addr)
+			} else {
+				log.Printf("[dns module] bootstrap: %s via system DNS %s returned rcode=%s answers=%d without a usable A record; public fallback suppressed",
+					domain, addr, dns.RcodeToString[resp.Rcode], len(resp.Answer))
+			}
+			break
+		}
+		if _, ok := resolved[domain]; ok {
+			continue
+		}
+		if gotSystemResponse {
+			continue
+		}
+		if len(fallbackServers) == 0 {
+			log.Printf("[dns module] warning: bootstrap resolution failed for %s (all system DNS exhausted, public fallback disabled)", domain)
+			continue
+		}
 
-			// Use SO_MARK=0x80 to bypass iptables DNS redirect loop.
-			// newMarkedDnsClient sets the mark on all sockets; the bootstrap
-			// client only overrides the timeout so a dead server fails fast
-			// and the next candidate is tried.
-			client := newMarkedDnsClient("udp")
-			client.Timeout = 3 * time.Second
-			client.Dialer.Timeout = 3 * time.Second
-			resp, _, err := client.Exchange(m, addr)
-			if err != nil {
-				log.Printf("[dns module] bootstrap: %s via %s failed: %v", domain, addr, err)
+		log.Printf("[dns module] bootstrap: %s: no system DNS server returned a response; trying public fallback DNS", domain)
+		for _, srv := range fallbackServers {
+			addr := srv.String()
+			resp, err := exchange(addr, domain)
+			if err != nil || resp == nil {
+				log.Printf("[dns module] bootstrap: %s via public fallback %s failed: %v", domain, addr, err)
 				continue
 			}
-			if resp == nil || len(resp.Answer) == 0 {
-				continue
+			if ip, ok := firstUsableA(resp); ok {
+				resolved[domain] = ip
+				log.Printf("[dns module] bootstrap resolved %s → %s via public fallback %s", domain, ip, addr)
+			} else {
+				log.Printf("[dns module] bootstrap: %s via public fallback %s returned rcode=%s answers=%d without a usable A record",
+					domain, addr, dns.RcodeToString[resp.Rcode], len(resp.Answer))
 			}
-			for _, ans := range resp.Answer {
-				if a, ok := ans.(*dns.A); ok {
-					resolved[domain] = a.A.String()
-					log.Printf("[dns module] bootstrap resolved %s → %s via %s", domain, a.A.String(), addr)
-					break
-				}
-			}
-			if _, ok := resolved[domain]; ok {
-				break // 已解析成功
-			}
+			break
 		}
 		if _, ok := resolved[domain]; !ok {
-			log.Printf("[dns module] warning: bootstrap resolution failed for %s (all system DNS exhausted)", domain)
+			log.Printf("[dns module] warning: bootstrap resolution failed for %s (system and public fallback exhausted)", domain)
 		}
 	}
 
 	return resolved
 }
 
-// wellKnownPublicDns 是硬编码的著名公共 DNS 服务器列表，作为 bootstrap 解析的兜底。
-// 当系统 DNS 不可用（被劫持/不可达）时，使用这些知名服务器来解析上游域名。
-// 同时包含 IPv4 和 IPv6 地址，确保在各种网络环境下都能工作。
-var wellKnownPublicDns = []string{
-	// 阿里 DNS
-	"223.5.5.5:53",
-	"223.6.6.6:53",
-	"[2400:3200::1]:53",
-	"[2400:3200:baba::1]:53",
-	// 腾讯 DNS
-	"119.29.29.29:53",
-	// Google DNS
-	"8.8.8.8:53",
-	"8.8.4.4:53",
-	"[2001:4860:4860::8888]:53",
-	"[2001:4860:4860::8844]:53",
-	// Cloudflare DNS
-	"1.1.1.1:53",
-	"1.0.0.1:53",
-	"[2606:4700:4700::1111]:53",
-	"[2606:4700:4700::1001]:53",
-}
-
-// collectBootstrapDns 收集可用的 bootstrap DNS 服务器地址。
-// 优先级：
-//  1. 配置中保存的系统 DNS（劫持发生前由 v2rayA 读取并写入配置）
-//  2. /etc/resolv.conf 实时读取
-//  3. 硬编码的著名公共 DNS（兜底，确保即使系统 DNS 不可用也能解析）
-func (m *DnsModule) collectBootstrapDns() []netip.AddrPort {
-	var servers []netip.AddrPort
-	seen := make(map[string]bool) // 去重
-
-	addServers := func(list []string) {
+// collectBootstrapDns collects the system bootstrap servers and the separately
+// configured fallback group. It never appends any hardcoded public list.
+func (m *DnsModule) collectBootstrapDns() (system []netip.AddrPort, fallback []netip.AddrPort) {
+	seenSystem := make(map[string]bool)
+	addSystem := func(list []string) {
 		for _, s := range list {
-			if !seen[s] {
-				if ap, err := netip.ParseAddrPort(s); err == nil {
-					servers = append(servers, ap)
-					seen[s] = true
-				}
+			ap, err := netip.ParseAddrPort(s)
+			if err != nil {
+				continue
+			}
+			key := ap.String()
+			if !seenSystem[key] {
+				system = append(system, ap)
+				seenSystem[key] = true
 			}
 		}
 	}
 
 	// 1. 配置中保存的系统 DNS（劫持发生前由 v2rayA 读取并写入配置）
-	if len(m.config.BootstrapDns) > 0 {
-		addServers(m.config.BootstrapDns)
-	}
+	addSystem(m.config.BootstrapDns)
 
 	// 2. /etc/resolv.conf 实时读取（劫持可能已生效，但过滤掉自身的地址避免自引用）
-	sysDns := GetSystemDNS()
-	for _, ap := range sysDns {
+	for _, ap := range GetSystemDNS() {
 		s := ap.String()
-		// 跳过自身地址（DNS 模块的监听地址），避免自引用循环
 		if isOwnAddress(ap) {
 			log.Printf("[dns module] bootstrap: skipping own address %s from system DNS", s)
 			continue
 		}
-		if !seen[s] {
-			servers = append(servers, ap)
-			seen[s] = true
+		if !seenSystem[s] {
+			system = append(system, ap)
+			seenSystem[s] = true
 		}
 	}
 
-	// 3. 硬编码的著名公共 DNS（兜底）
-	// 即使系统 DNS 全部被劫持，也能通过公共 DNS 解析上游域名
-	addServers(wellKnownPublicDns)
+	// The fallback group is whatever the service configured; nothing is added
+	// implicitly.
+	seenFallback := make(map[string]bool)
+	for _, s := range m.config.BootstrapFallbackDns {
+		ap, err := netip.ParseAddrPort(s)
+		if err != nil {
+			log.Printf("[dns module] bootstrap: ignoring invalid fallback DNS %q: %v", s, err)
+			continue
+		}
+		if isOwnAddress(ap) {
+			continue
+		}
+		key := ap.String()
+		if !seenFallback[key] {
+			fallback = append(fallback, ap)
+			seenFallback[key] = true
+		}
+	}
 
-	return servers
+	return system, fallback
 }
 
 // isOwnAddress 检查地址是否是 DNS 模块自身监听的地址。

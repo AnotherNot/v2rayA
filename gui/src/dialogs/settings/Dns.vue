@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { mdiDeleteOutline, mdiPlus, mdiTagSearchOutline } from "@mdi/js";
+import {
+  mdiDeleteOutline,
+  mdiInformationOutline,
+  mdiPlus,
+  mdiTagSearchOutline,
+} from "@mdi/js";
 import { getDnsRules, getOutbounds, getSetting } from "@/api";
 import { deleteDnsSource, getDnsSource, putDnsSource } from "@/api";
 import type {
+  DnsFallbackMode,
   DnsMode,
   DnsRule,
   RuleSourceResult,
@@ -19,10 +25,14 @@ import RuleSource from "./RuleSource.vue";
 import {
   cloneDnsRules,
   defaultDnsRules,
+  dnsFallbackModeHelp,
+  dnsFallbackModeItems,
+  dnsFallbackModeRisks,
   dnsModeHelp,
   dnsModeItems,
   dnsRulesPayload,
   normalizeDnsRules,
+  resolveDnsFallbackMode,
   resolveDnsMode,
   saveDnsSettings,
 } from "./dnsModel";
@@ -35,6 +45,9 @@ const notify = useNotify();
 const mode = ref<DnsMode>("hijack");
 /** what the service holds; the mode control returns to it after a refusal */
 const storedMode = ref<DnsMode>("hijack");
+const fallbackMode = ref<DnsFallbackMode>("system+public");
+/** what the service holds; the fallback control returns to it after a refusal */
+const storedFallbackMode = ref<DnsFallbackMode>("system+public");
 const rules = ref<DnsRule[]>(cloneDnsRules(defaultDnsRules));
 /** what the service holds, as the dialog folds it into the form */
 const storedRules = ref<DnsRule[]>(cloneDnsRules(defaultDnsRules));
@@ -42,6 +55,9 @@ const outbounds = ref(["proxy"]);
 const choices = computed(() => [...new Set(["direct", ...outbounds.value])]);
 const modeItems = computed(() => dnsModeItems(t));
 const modeTexts = computed(() => dnsModeHelp(t));
+const fallbackItems = computed(() => dnsFallbackModeItems(t));
+const fallbackTexts = computed(() => dnsFallbackModeHelp(t));
+const fallbackRisks = computed(() => dnsFallbackModeRisks(t));
 const loading = ref(true);
 const loaded = ref(false);
 const saving = ref(false);
@@ -56,7 +72,9 @@ const rulesChanged = computed(
 // never part of what this dialog owes the service.
 const dirty = computed(
   () =>
-    mode.value !== storedMode.value || (!modeOff.value && rulesChanged.value),
+    mode.value !== storedMode.value ||
+    fallbackMode.value !== storedFallbackMode.value ||
+    (!modeOff.value && rulesChanged.value),
 );
 
 onMounted(async () => {
@@ -69,6 +87,9 @@ onMounted(async () => {
     storedRules.value = normalizeDnsRules(dns.rules);
     rules.value = cloneDnsRules(storedRules.value);
     mode.value = storedMode.value = resolveDnsMode(setting.setting);
+    fallbackMode.value = storedFallbackMode.value = resolveDnsFallbackMode(
+      setting.setting,
+    );
     outbounds.value = groups.outbounds;
     loaded.value = true;
     // A source that cannot be read must not keep the rules from being edited.
@@ -123,11 +144,14 @@ async function chooseDomains(rule: DnsRule) {
   }
 }
 
-/** the mode the service ends up holding, read back after it refused one */
-async function readStoredMode(): Promise<void> {
+/** the settings the service ends up holding, read back after it refused one */
+async function readStoredSettings(): Promise<void> {
   try {
-    storedMode.value = resolveDnsMode((await getSetting()).setting);
+    const setting = (await getSetting()).setting;
+    storedMode.value = resolveDnsMode(setting);
     mode.value = storedMode.value;
+    storedFallbackMode.value = resolveDnsFallbackMode(setting);
+    fallbackMode.value = storedFallbackMode.value;
   } catch {
     // the refusal is what the notice reports; leaving the choice as the user
     // left it is better than closing the dialog over a failed read
@@ -178,6 +202,8 @@ async function save() {
     const result = await saveDnsSettings({
       mode: mode.value,
       storedMode: storedMode.value,
+      fallbackMode: fallbackMode.value,
+      storedFallbackMode: storedFallbackMode.value,
       rules: rules.value,
       rulesDirty: rulesChanged.value,
     });
@@ -188,8 +214,14 @@ async function save() {
     }
     if (result.status === "partial") {
       storedRules.value = cloneDnsRules(rules.value);
-      await readStoredMode();
-      notify.warning(t("dns.modeSaveFailed", { message: result.error }));
+      await readStoredSettings();
+      notify.warning(
+        result.mode && result.fallback
+          ? t("dns.settingsSaveFailed", { message: result.error })
+          : result.mode
+            ? t("dns.modeSaveFailed", { message: result.error })
+            : t("dns.fallbackSaveFailed", { message: result.error }),
+      );
       return;
     }
     notify.warning(t("dns.saveFailed", { message: result.error }));
@@ -225,6 +257,53 @@ async function save() {
           />
           <p class="md3-body-small text-on-surface-variant mt-2 mb-0">
             {{ modeTexts[mode] }}
+          </p>
+          <div class="d-flex align-center ga-1 mt-4">
+            <v-select
+              v-model="fallbackMode"
+              :items="fallbackItems"
+              item-title="title"
+              item-value="value"
+              :label="t('dns.fallbackMode')"
+              :disabled="saving"
+              hide-details="auto"
+              class="flex-grow-1"
+              data-testid="dns-fallback-mode"
+            />
+            <v-tooltip location="top" max-width="440">
+              <template #activator="{ props }">
+                <v-btn
+                  v-bind="props"
+                  icon
+                  variant="text"
+                  type="button"
+                  size="40"
+                  :aria-label="t('dns.fallbackInfoLabel')"
+                  data-testid="dns-fallback-info"
+                >
+                  <v-icon :icon="mdiInformationOutline" size="20" />
+                </v-btn>
+              </template>
+              <div class="md3-body-small" data-testid="dns-fallback-risks">
+                <p class="font-weight-medium mb-1">
+                  {{ t("dns.fallbackRiskTitle") }}
+                </p>
+                <p class="mb-1">{{ fallbackRisks["system+public"] }}</p>
+                <p class="mb-0">{{ fallbackRisks.system }}</p>
+              </div>
+            </v-tooltip>
+          </div>
+          <p
+            class="md3-body-small text-on-surface-variant mt-2 mb-0"
+            data-testid="dns-fallback-help"
+          >
+            {{ fallbackTexts[fallbackMode] }}
+          </p>
+          <p
+            class="md3-body-small text-on-surface-variant mt-2 mb-0"
+            data-testid="dns-fallback-rule-note"
+          >
+            {{ t("dns.fallbackRuleNote") }}
           </p>
         </v-sheet>
         <RuleSource

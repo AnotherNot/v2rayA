@@ -3,6 +3,7 @@ package v2ray
 import (
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -15,6 +16,10 @@ func TestDirectDnsServersFollowTheRules(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("directDnsServers() = %v", got)
 	}
+	dir := t.TempDir()
+	withPaths(t, filepath.Join(dir, "resolv.conf"), filepath.Join(dir, "backup"))
+	withDnsRules(t, []configure.DnsRule{})
+	withDnsFallbackMode(t, configure.DnsFallbackSystemPublic)
 	if fallbackResolver() != "1.0.0.1" {
 		t.Fatalf("fallbackResolver() = %q", fallbackResolver())
 	}

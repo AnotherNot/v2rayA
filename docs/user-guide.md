@@ -127,6 +127,19 @@ Rules can likewise be imported from a URL (**Rule source** in the same
 dialog). Queries are answered on port 52353; the transparent modes point the
 system resolver there automatically.
 
+**DNS Fallback Mode** sits next to the DNS mode in the same dialog and
+governs what happens when system DNS is unusable. The default **System DNS,
+then public DNS** queries public providers (Alibaba, Tencent, Google,
+Cloudflare, Quad9, OpenDNS) only after every system DNS attempt fails at
+transport level — timeouts or connection errors — never after a DNS reply
+such as NXDOMAIN, NODATA or SERVFAIL. **System DNS only** never contacts
+public DNS, but bootstrapping upstream hostnames can fail when system DNS is
+unavailable or blocked. Changing either mode does not change DNS rules: the
+default `1.0.0.1` rule through `proxy` is a separate, editable rule that sends
+non-private queries to Cloudflare, and v2rayA does not write a hardcoded
+nameserver into a missing `/etc/resolv.conf`. See **Documentation →
+Transparent proxy** for the full trigger semantics and risks.
+
 ### Ports and sharing
 
 **Settings → Address and Ports** changes every inbound; `0` closes one. Only

@@ -86,6 +86,41 @@ test("imports a server from a QR code image", async ({ page }) => {
   await expect(nodeCard(page, "e2e-qr-node")).toBeVisible();
 });
 
+test("DNS fallback mode shows risk help and persists", async ({ page }) => {
+  await page.goto("/");
+  await openDestination(page, "Settings");
+  await page.getByText("DNS Settings", { exact: true }).first().click();
+
+  let dialog = page.locator(".v-dialog");
+  await expect(dialog).toBeVisible();
+  const fallback = dialog.getByTestId("dns-fallback-mode");
+  await expect(fallback).toBeVisible();
+  await expect(dialog.getByTestId("dns-fallback-help")).toContainText(
+    "System DNS is queried first",
+  );
+
+  await fallback.click();
+  await page.getByRole("option", { name: "System DNS only" }).click();
+  await expect(dialog.getByTestId("dns-fallback-help")).toContainText(
+    "Only system DNS and the direct upstreams you configure are used",
+  );
+
+  await dialog.getByTestId("dns-fallback-info").hover();
+  await expect(page.getByTestId("dns-fallback-risks")).toContainText(
+    "no third-party public DNS is ever contacted",
+  );
+
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("DNS settings saved and applied")).toBeVisible();
+
+  await page.getByText("DNS Settings", { exact: true }).first().click();
+  dialog = page.locator(".v-dialog");
+  await expect(dialog.getByTestId("dns-fallback-mode")).toContainText(
+    "System DNS only",
+  );
+});
+
 test("every destination renders", async ({ page }) => {
   await page.goto("/");
   for (const label of [

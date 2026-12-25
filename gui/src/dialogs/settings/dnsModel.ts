@@ -5,7 +5,7 @@
 // reached the store instead of pretending the pair is one write.
 import { putDnsRules, putSetting } from "@/api";
 import { errorText } from "@/api/errors";
-import type { DnsMode, DnsRule, Setting } from "@/api/types";
+import type { DnsFallbackMode, DnsMode, DnsRule, Setting } from "@/api/types";
 
 export const dnsModeItems = (t: (key: string) => string) => [
   { value: "off", title: t("dns.modeOff") },
@@ -20,6 +20,23 @@ export const dnsModeHelp = (t: (key: string) => string) => ({
   hijack: t("dns.modeHijackHelp"),
 });
 
+export const dnsFallbackModeItems = (t: (key: string) => string) => [
+  { value: "system+public", title: t("dns.fallbackSystemPublic") },
+  { value: "system", title: t("dns.fallbackSystem") },
+];
+
+/** what each fallback mode does, shown under the choice */
+export const dnsFallbackModeHelp = (t: (key: string) => string) => ({
+  "system+public": t("dns.fallbackSystemPublicHelp"),
+  system: t("dns.fallbackSystemHelp"),
+});
+
+/** the risks of both fallback modes, shown in the info tooltip */
+export const dnsFallbackModeRisks = (t: (key: string) => string) => ({
+  "system+public": t("dns.fallbackSystemPublicRisk"),
+  system: t("dns.fallbackSystemRisk"),
+});
+
 /** The mode a service stores, mirroring configure.ResolveDnsMode: a mode it does
  *  not know is read as off rather than silently turning interception on, and a
  *  service that predates the mode answers through the opt-out it does have. */
@@ -28,6 +45,19 @@ export function resolveDnsMode(setting: Setting | undefined): DnsMode {
   if (mode === "off" || mode === "service" || mode === "hijack") return mode;
   if (mode) return "off";
   return setting?.dnsHijack === "no" ? "off" : "hijack";
+}
+
+/** The fallback mode a service stores, mirroring configure.ResolveDnsFallbackMode:
+ *  a missing or empty value is the compatibility default, while a value this
+ *  build does not know reads fail-closed as system-only so public DNS is not
+ *  contacted by mistake. */
+export function resolveDnsFallbackMode(
+  setting: Setting | undefined,
+): DnsFallbackMode {
+  const mode = setting?.dnsFallbackMode;
+  if (mode === "system" || mode === "system+public") return mode;
+  if (mode) return "system";
+  return "system+public";
 }
 
 export const defaultDnsRules: DnsRule[] = [
@@ -59,24 +89,40 @@ export const dnsRulesPayload = (rules: DnsRule[]): DnsRule[] =>
   rules.filter((rule) => rule.server.trim() !== "");
 
 export type DnsSaveResult =
-  /** both writes the dialog owed succeeded; the flags say which those were */
-  | { status: "saved"; rules: boolean; mode: boolean }
-  /** the rules are stored, the mode was refused: the retry owes only the mode */
-  | { status: "partial"; error: string }
+  /** the writes the dialog owed succeeded; the flags say which those were */
+  | { status: "saved"; rules: boolean; mode: boolean; fallback: boolean }
+  /** the rules are stored, the setting was refused: the retry owes only the
+   *  setting fields the flags name */
+  | {
+      status: "partial";
+      error: string;
+      mode: boolean;
+      fallback: boolean;
+    }
   /** nothing was stored; the form stays as it was */
   | { status: "failed"; error: string };
 
-/** The rules go first and the mode last: the write that makes DNS active is the
- *  one that must not be left standing over a rejected one. A service that
- *  refuses the mode has then already stored the rules, which the caller records
- *  so the retry does not send them again. */
+/** The rules go first and the setting last: the write that makes DNS active
+ *  is the one that must not be left standing over a rejected one. A service
+ *  that refuses the setting has then already stored the rules, which the
+ *  caller records so the retry does not send them again. Mode and fallback
+ *  share one setting request, so an accepted write applies them together. */
 export async function saveDnsSettings(input: {
   mode: DnsMode;
   storedMode: DnsMode;
+  fallbackMode: DnsFallbackMode;
+  storedFallbackMode: DnsFallbackMode;
   rules: DnsRule[];
   rulesDirty: boolean;
 }): Promise<DnsSaveResult> {
-  const { mode, storedMode, rules, rulesDirty } = input;
+  const {
+    mode,
+    storedMode,
+    fallbackMode,
+    storedFallbackMode,
+    rules,
+    rulesDirty,
+  } = input;
   // An off mode keeps the rules: nothing would read them, and dropping them
   // would make turning the module back on a different configuration.
   const writeRules = mode !== "off" && rulesDirty;
@@ -87,14 +133,30 @@ export async function saveDnsSettings(input: {
       return { status: "failed", error: errorText(err) };
     }
   }
-  if (mode !== storedMode) {
+  const modeChanged = mode !== storedMode;
+  const fallbackChanged = fallbackMode !== storedFallbackMode;
+  if (modeChanged || fallbackChanged) {
+    const setting: { dnsMode?: DnsMode; dnsFallbackMode?: DnsFallbackMode } =
+      {};
+    if (modeChanged) setting.dnsMode = mode;
+    if (fallbackChanged) setting.dnsFallbackMode = fallbackMode;
     try {
-      await putSetting({ dnsMode: mode });
+      await putSetting(setting);
     } catch (err) {
       return writeRules
-        ? { status: "partial", error: errorText(err) }
+        ? {
+            status: "partial",
+            error: errorText(err),
+            mode: modeChanged,
+            fallback: fallbackChanged,
+          }
         : { status: "failed", error: errorText(err) };
     }
   }
-  return { status: "saved", rules: writeRules, mode: mode !== storedMode };
+  return {
+    status: "saved",
+    rules: writeRules,
+    mode: modeChanged,
+    fallback: fallbackChanged,
+  };
 }

@@ -2,7 +2,9 @@ package resolv
 
 import (
 	"context"
-	"math/rand"
+	"errors"
+	"fmt"
+	"math/rand/v2"
 	"net"
 	"time"
 )
@@ -14,23 +16,25 @@ var systemResolver *net.Resolver
 // before the built-in public ones; the service sets it.
 var PreferredServers = func() []string { return nil }
 
-var dnsServers = []struct {
+type dnsServer struct {
 	addr    string
 	network string
-}{
-	{"1.0.0.1:53", "udp"},
-	{"1.0.0.1:53", "tcp"},
-	{"1.1.1.1:53", "udp"},
-	{"1.1.1.1:53", "tcp"},
-	{"8.8.8.8:53", "udp"},
-	{"8.8.8.8:53", "tcp"},
-	{"9.9.9.9:53", "udp"},
-	{"208.67.222.222:53", "tcp"}, //opendns
-	{"208.67.222.222:53", "udp"},
+}
+
+// dnsServers is derived from PublicFallbackServers so the public list lives in
+// one place. Tests replace it with a local stub.
+var dnsServers = publicDNSServers()
+
+func publicDNSServers() []dnsServer {
+	list := PublicFallbackServers()
+	servers := make([]dnsServer, 0, len(list)*2)
+	for _, addr := range list {
+		servers = append(servers, dnsServer{addr, "udp"}, dnsServer{addr, "tcp"})
+	}
+	return servers
 }
 
 func init() {
-	rand.Seed(time.Now().UnixNano())
 	defaultResolver, systemResolver = newResolvers(&net.Dialer{Timeout: time.Second})
 }
 
@@ -43,11 +47,14 @@ func newResolvers(dialer *net.Dialer) (fallback, system *net.Resolver) {
 		StrictErrors: false,
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 			if preferred := PreferredServers(); len(preferred) > 0 {
-				return dnsDialer.DialContext(ctx, network, preferred[rand.Intn(len(preferred))])
+				return dnsDialer.DialContext(ctx, network, preferred[rand.IntN(len(preferred))])
 			}
-			server := dnsServers[rand.Intn(len(dnsServers))]
-			address = server.addr
-			network = server.network
+			if PublicFallbackEnabled() && len(dnsServers) > 0 {
+				server := dnsServers[rand.IntN(len(dnsServers))]
+				return dnsDialer.DialContext(ctx, server.network, server.addr)
+			}
+			// Public fallback is off and no direct upstream is configured:
+			// stay on the system resolver instead of dialling a public server.
 			return dnsDialer.DialContext(ctx, network, address)
 		},
 	}
@@ -66,7 +73,7 @@ func LookupHost(host string) (addrs []string, err error) {
 }
 
 // DirectResolver uses the configured direct upstreams, or the built-in
-// public servers, with the caller's socket policy.
+// public servers when enabled, with the caller's socket policy.
 func DirectResolver(dialer *net.Dialer) *net.Resolver {
 	fallback, _ := newResolvers(dialer)
 	return fallback
@@ -79,23 +86,64 @@ func LookupHostWithDialer(host string, dialer *net.Dialer) ([]string, error) {
 	return lookupHost(host, system, fallback)
 }
 
+func fallbackAllowed() bool {
+	return len(PreferredServers()) > 0 || PublicFallbackEnabled()
+}
+
+// isSystemDnsResponse reports whether err is a DNS answer from the system
+// resolver rather than a transport failure. Any such answer, including
+// NXDOMAIN, NODATA, SERVFAIL and REFUSED, is final and must not fall back.
+func isSystemDnsResponse(err error) bool {
+	var dnsErr *net.DNSError
+	if !errors.As(err, &dnsErr) {
+		return false
+	}
+	if dnsErr.IsNotFound {
+		return true
+	}
+	switch dnsErr.Err {
+	case "no such host", "server misbehaving", "lame referral",
+		"invalid DNS response", "cannot unmarshal DNS message", "cannot marshal DNS message":
+		return true
+	}
+	return false
+}
+
+// validateAddrs rejects answers that cannot be dialled. A loopback or
+// unspecified answer is a resolver malfunction, not a reason to ask another
+// resolver.
+func validateAddrs(host, source string, addrs []string) ([]string, error) {
+	if len(addrs) == 0 {
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	for _, addr := range addrs {
+		ip := net.ParseIP(addr)
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+			return nil, fmt.Errorf("resolv: %s returned unusable address %q for %s", source, addr, host)
+		}
+	}
+	return addrs, nil
+}
+
 func lookupHost(host string, system, fallback *net.Resolver) (addrs []string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	addrs, err = system.LookupHost(ctx, host)
-	lookupAgain := len(addrs) == 0 || err != nil
-	if !lookupAgain {
-		for _, addr := range addrs {
-			if ip := net.ParseIP(addr); ip != nil && (ip.IsLoopback() || ip.IsUnspecified()) {
-				lookupAgain = true
-				break
-			}
-		}
+	if err == nil {
+		return validateAddrs(host, "system DNS", addrs)
 	}
-	if lookupAgain {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		return fallback.LookupHost(ctx, host)
+	if isSystemDnsResponse(err) {
+		return nil, err
 	}
-	return addrs, err
+	// Only a transport failure (or timeout) may try the fallback resolver.
+	if !fallbackAllowed() {
+		return nil, err
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	addrs, err = fallback.LookupHost(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	return validateAddrs(host, "fallback DNS", addrs)
 }

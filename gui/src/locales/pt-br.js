@@ -402,12 +402,31 @@ export default {
       "O módulo de DNS é executado no próprio endereço, mas os resolvedores do sistema, as regras de DNS do firewall e o encaminhamento da TUN não são alterados. Use quando outro programa já aponta o DNS para o v2rayA.",
     modeHijackHelp:
       "O módulo de DNS é executado e o v2rayA aponta as consultas do sistema para ele: o resolvedor muda, a porta 53 é desviada e as regras abaixo valem. DNS criptografado não é interceptado.",
+    fallbackMode: "Modo de fallback do DNS",
+    fallbackSystemPublic: "DNS do sistema, depois DNS público",
+    fallbackSystem: "Somente DNS do sistema",
+    fallbackSystemPublicHelp:
+      "O DNS do sistema é consultado primeiro. O DNS público só é consultado quando todas as tentativas de DNS do sistema falham no nível de transporte (tempo esgotado, erro de discagem, conexão recusada). Qualquer resposta de DNS — incluindo NXDOMAIN, resposta vazia, SERVFAIL ou REFUSED — interrompe a resolução e nunca consulta o DNS público.",
+    fallbackSystemHelp:
+      "Apenas o DNS do sistema e os upstreams diretos configurados são usados; o DNS público nunca é consultado. Se o DNS do sistema estiver indisponível ou bloqueado, a inicialização de nomes de host dos upstreams pode falhar e a inicialização do DNS ou a resolução pelos upstreams pode degradar.",
+    fallbackRiskTitle: "Riscos de cada modo",
+    fallbackSystemPublicRisk:
+      "Em DNS do sistema, depois DNS público, quando o DNS do sistema está quebrado ou inacessível, nomes de host em inicialização ou consulta podem ser enviados a provedores de DNS público de terceiros (Alibaba, Tencent, Google, Cloudflare, Quad9, OpenDNS) e ficam visíveis para eles. NXDOMAIN, NODATA, SERVFAIL e respostas vazias não disparam consultas públicas.",
+    fallbackSystemRisk:
+      "Em somente DNS do sistema, nenhum DNS público de terceiros é contatado, mas se o DNS do sistema estiver indisponível, bloqueado ou retornar respostas inutilizáveis/negativas, a inicialização de nomes de host dos upstreams pode falhar e a inicialização do módulo DNS ou a resolução pelos upstreams pode degradar.",
+    fallbackRuleNote:
+      "A regra padrão que envia toda consulta não privada para 1.0.0.1 pelo proxy é uma regra separada e editável para a Cloudflare. O modo de fallback não altera as regras de DNS; edite ou substitua a regra para usar outro servidor DNS.",
+    fallbackInfoLabel: "Riscos do fallback de DNS",
     offKeepsRules:
       "As {n} regras salvas ficam guardadas e voltam a valer quando o modo é ligado.",
     saved: "Configurações de DNS salvas e aplicadas",
     saveFailed: "Falha ao salvar as configurações de DNS: {message}",
     modeSaveFailed:
       "As regras de DNS foram salvas, mas o modo do DNS não: {message}",
+    fallbackSaveFailed:
+      "As regras de DNS foram salvas, mas o modo de fallback do DNS não: {message}",
+    settingsSaveFailed:
+      "As regras de DNS foram salvas, mas as configurações de DNS não: {message}",
     colServer: "Servidor DNS",
     colDomains: "Lista de domínios",
     colOutbound: "Saída",

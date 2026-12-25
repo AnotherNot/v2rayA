@@ -12,7 +12,6 @@ import (
 
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/common/redact"
-	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/touch"
@@ -97,7 +96,6 @@ func isBareHttpProxyLink(rawURL string) bool {
 // or a JSON config. A non-nil which with ID > 0 replaces that server instead
 // of appending.
 func ImportServer(url string, which *configure.NodeRef) (err error) {
-	resolv.CheckResolvConf()
 	url = strings.TrimSpace(url)
 	if lines := strings.Split(url, "\n"); len(lines) >= 2 || strings.HasPrefix(url, "{") {
 		infos, _, err := ResolveByLines(url)
@@ -193,7 +191,6 @@ func ImportSubscription(url string) (err error) {
 
 // ImportSubscriptionWithOptions imports a subscription with one-shot download options.
 func ImportSubscriptionWithOptions(url string, options SubscriptionFetchOptions) (err error) {
-	resolv.CheckResolvConf()
 	url = strings.TrimSpace(url)
 	{
 		source := url

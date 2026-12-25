@@ -58,6 +58,24 @@ The rules can be imported from a URL instead of written by hand: the **Rule sour
 
 Saving writes the rules and the mode as two requests, and the dialog reports which of them the service accepted. A refusal after the rules were stored is named as such, so the retry sends only what is still missing.
 
+### DNS fallback mode
+
+**Settings → DNS Settings → DNS Fallback Mode** controls whether the DNS module may use public DNS when the system resolver is unusable. The setting is stored independently of the DNS mode and also governs bootstrapping and direct resolver behavior, so it stays visible even when the DNS module is off.
+
+- **System DNS, then public DNS** (default): system DNS is tried first. Public DNS is queried only when every system DNS attempt fails at transport level — a timeout, a dial error or a connection refused. Any DNS response stops resolution and never queries public DNS, including NXDOMAIN, NODATA or an empty answer, SERVFAIL/REFUSED, and unusable loopback or unspecified answers. The public fallback list uses Alibaba (`223.5.5.5`, `223.6.6.6`), Tencent (`119.29.29.29`), Google (`8.8.8.8`, `8.8.4.4`), Cloudflare (`1.1.1.1`, `1.0.0.1`), Quad9 (`9.9.9.9`) and OpenDNS (`208.67.222.222`), plus their IPv6 equivalents.
+- **System DNS only**: only system DNS and the direct upstreams you configure are used; public DNS is never contacted.
+
+Risks and trade-offs:
+
+- With **System DNS, then public DNS**, if system DNS is broken or unreachable, hostnames being bootstrapped or queried are sent to third-party public DNS providers and are visible to them. Valid DNS responses — NXDOMAIN, NODATA, SERVFAIL, REFUSED and empty or unusable answers — do not trigger public queries.
+- With **System DNS only**, no third-party public DNS is ever contacted, but when system DNS is unavailable or blocked, or returns unusable or negative answers, bootstrapping upstream hostnames can fail and DNS module startup or upstream resolution can degrade.
+
+The default is **System DNS, then public DNS** for compatibility with earlier releases; change it in **Settings → DNS Settings**. Changing the fallback mode does not change DNS rules. The default DNS rules send private names to `localhost` and everything else to `1.0.0.1` through the proxy — that is a separate, visible, editable rule that sends non-private queries to Cloudflare through the proxy. Edit or replace the rules to use different DNS servers; the fallback mode does not affect them.
+
+When `/etc/resolv.conf` is missing, v2rayA does not create it or write a hardcoded public nameserver (`223.6.6.6`) into it. In interception mode v2rayA writes only its own listener and, where applicable, the saved, system or configured resolver fallback; system DNS remains the source of bootstrap servers.
+
+Practical guidance: choose **System DNS only** when no third-party DNS queries are allowed and system DNS works or you have configured direct DNS upstreams; choose **System DNS, then public DNS** when system DNS may be broken or blocked and upstream hostname bootstrap is needed.
+
 ## Sharing with the LAN
 
 **Port Sharing** makes the SOCKS, HTTP and custom inbounds listen on all interfaces instead of `127.0.0.1`, so other devices can use this machine as their proxy; the API port stays on loopback. To route their traffic through the transparent proxy as well, use `redirect`, `tproxy` or `tun`, turn on **IP Forward**, keep the interface they arrive on out of the excluded prefixes, and point their default gateway at this machine; the system proxy modes cannot do this.
