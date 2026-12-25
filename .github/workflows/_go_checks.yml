@@ -57,6 +57,37 @@ jobs:
         shell: bash
         run: cd service && go test -race -timeout 20m ./...
 
+  live-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Download Web Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: web
+          path: service/server/router/web
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          cache-dependency-path: |
+            core/go.mod
+            core/go.sum
+            service/go.mod
+            service/go.sum
+          go-version: "1.27"
+      - name: Build the core binary
+        shell: bash
+        run: |
+          cd core
+          CGO_ENABLED=0 go build -buildvcs=false -o ../v2raya_core ./main
+      - name: Test live controller behavior against the built core
+        shell: bash
+        run: |
+          cd service
+          V2RAYA_V2RAY_BIN="$PWD/../v2raya_core" V2RAYA_TEST_ASSETS=synthetic \
+            go test -buildvcs=false -count=1 -timeout 10m -run '^TestLive' ./server/controller
+
   # The core carries its own tests (the DNS module in particular) and embeds
   # no interface files, so it needs neither the web artifact nor the service.
   core-test:
