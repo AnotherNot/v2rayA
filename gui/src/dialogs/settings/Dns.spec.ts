@@ -85,9 +85,13 @@ async function openGeoPicker(w: VueWrapper, host: VueWrapper, index = 0) {
   return host.getComponent(GeoPicker);
 }
 
-/** the rule editor's outbounds follow the mode select, which comes first */
+/** the rule editor's outbounds follow the mode and fallback selects */
 function outbounds(w: VueWrapper) {
-  return w.findAllComponents({ name: "VSelect" }).slice(1);
+  return w.findAllComponents({ name: "VSelect" }).slice(2);
+}
+
+function fallbackSelect(w: VueWrapper) {
+  return w.findAllComponents({ name: "VSelect" })[1];
 }
 
 async function chooseMode(w: VueWrapper, title: string) {
@@ -104,6 +108,14 @@ async function chooseMode(w: VueWrapper, title: string) {
   await flushPromises();
 }
 
+async function chooseFallback(
+  w: VueWrapper,
+  value: "system" | "system+public",
+) {
+  await fallbackSelect(w).vm.$emit("update:modelValue", value);
+  await flushPromises();
+}
+
 const stored = [
   {
     server: "https://dns.example/dns-query",
@@ -113,8 +125,15 @@ const stored = [
   { server: "9.9.9.9", domains: "", outbound: "direct" },
 ];
 
-const setting = (dnsMode: Setting["dnsMode"]): { setting: Setting } => ({
-  setting: { transparent: "proxy", dnsMode } as Setting,
+const setting = (
+  dnsMode: Setting["dnsMode"],
+  dnsFallbackMode?: Setting["dnsFallbackMode"],
+): { setting: Setting } => ({
+  setting: {
+    transparent: "proxy",
+    dnsMode,
+    ...(dnsFallbackMode === undefined ? {} : { dnsFallbackMode }),
+  } as Setting,
 });
 
 describe("the DNS settings dialog", () => {
@@ -244,6 +263,7 @@ describe("the DNS settings dialog", () => {
     expect(
       w.findAllComponents({ name: "VSelect" })[0].props("modelValue"),
     ).toBe("hijack");
+    expect(fallbackSelect(w).props("modelValue")).toBe("system+public");
     expect(w.text()).toContain(en.dns.modeHijackHelp);
     await chooseMode(w, en.dns.modeService);
     expect(w.text()).toContain(en.dns.modeServiceHelp);
@@ -266,6 +286,134 @@ describe("the DNS settings dialog", () => {
     expect(
       w.findAllComponents({ name: "VSelect" })[0].props("modelValue"),
     ).toBe("off");
+    expect(fallbackSelect(w).props("modelValue")).toBe("system+public");
+  });
+
+  test("reads valid fallback modes and resolves missing or unknown ones", async () => {
+    api.getSetting.mockResolvedValueOnce(setting("hijack", "system"));
+    let w = mountWithApp(Dns);
+    await flushPromises();
+    expect(fallbackSelect(w).props("modelValue")).toBe("system");
+    expect(w.get('[data-testid="dns-fallback-help"]').text()).toContain(
+      en.dns.fallbackSystemHelp,
+    );
+
+    api.getSetting.mockResolvedValueOnce(setting("hijack"));
+    w = mountWithApp(Dns);
+    await flushPromises();
+    expect(fallbackSelect(w).props("modelValue")).toBe("system+public");
+
+    api.getSetting.mockResolvedValueOnce(setting("hijack", "public"));
+    w = mountWithApp(Dns);
+    await flushPromises();
+    expect(fallbackSelect(w).props("modelValue")).toBe("system");
+  });
+
+  test("changing the fallback mode marks the dialog dirty and saves only that key", async () => {
+    const w = mountWithApp(Dns);
+    await flushPromises();
+    expect(button(w, en.operations.save).attributes("disabled")).toBeDefined();
+    expect(w.get('[data-testid="dns-fallback-help"]').text()).toContain(
+      en.dns.fallbackSystemPublicHelp,
+    );
+    await chooseFallback(w, "system");
+    expect(w.get('[data-testid="dns-fallback-help"]').text()).toContain(
+      en.dns.fallbackSystemHelp,
+    );
+    expect(
+      button(w, en.operations.save).attributes("disabled"),
+    ).toBeUndefined();
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putDnsRules).not.toHaveBeenCalled();
+    expect(api.putSetting).toHaveBeenCalledExactlyOnceWith({
+      dnsFallbackMode: "system",
+    });
+    expect(w.emitted("close")).toEqual([[]]);
+  });
+
+  test("saves mode and fallback in one request after the rules", async () => {
+    const order: string[] = [];
+    api.putDnsRules.mockImplementation(async () => void order.push("rules"));
+    api.putSetting.mockImplementation(async () => void order.push("setting"));
+    const w = mountWithApp(Dns);
+    await flushPromises();
+    await servers(w)[0].setValue("1.1.1.1");
+    await chooseMode(w, en.dns.modeService);
+    await chooseFallback(w, "system");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putSetting).toHaveBeenCalledExactlyOnceWith({
+      dnsMode: "service",
+      dnsFallbackMode: "system",
+    });
+    expect(order).toEqual(["rules", "setting"]);
+  });
+
+  test("names a refused fallback and restores it after the rules were stored", async () => {
+    api.getSetting.mockResolvedValue(setting("hijack", "system"));
+    api.putSetting.mockRejectedValueOnce(new Error("fallback refused"));
+    const w = mountWithApp(Dns);
+    await flushPromises();
+    expect(fallbackSelect(w).props("modelValue")).toBe("system");
+    await servers(w)[0].setValue("1.1.1.1");
+    await chooseFallback(w, "system+public");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putDnsRules).toHaveBeenCalledOnce();
+    expect(api.putSetting).toHaveBeenCalledExactlyOnceWith({
+      dnsFallbackMode: "system+public",
+    });
+    expect(noticeState.current?.kind).toBe("warning");
+    expect(noticeState.current?.text).toContain("fallback refused");
+    expect(noticeState.current?.text).toContain(
+      en.dns.fallbackSaveFailed.split("{message}")[0],
+    );
+    expect(fallbackSelect(w).props("modelValue")).toBe("system");
+    await chooseFallback(w, "system+public");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    // the rules are no longer owed, so only the setting is retried
+    expect(api.putDnsRules).toHaveBeenCalledOnce();
+    expect(api.putSetting).toHaveBeenCalledTimes(2);
+  });
+
+  test("names a refused combined setting change and restores both stored values", async () => {
+    api.putSetting.mockRejectedValueOnce(new Error("settings refused"));
+    const w = mountWithApp(Dns);
+    await flushPromises();
+    await servers(w)[0].setValue("1.1.1.1");
+    await chooseMode(w, en.dns.modeService);
+    await chooseFallback(w, "system");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(noticeState.current?.text).toContain("settings refused");
+    expect(noticeState.current?.text).toContain(
+      en.dns.settingsSaveFailed.split("{message}")[0],
+    );
+    expect(
+      w.findAllComponents({ name: "VSelect" })[0].props("modelValue"),
+    ).toBe("hijack");
+    expect(fallbackSelect(w).props("modelValue")).toBe("system+public");
+  });
+
+  test("shows visible fallback help, the default-rule note and both risks in the tooltip", async () => {
+    const w = mountWithApp(Dns);
+    await flushPromises();
+    const info = w.get('[data-testid="dns-fallback-info"]');
+    expect(info.attributes("aria-label")).toBe(en.dns.fallbackInfoLabel);
+    expect(w.get('[data-testid="dns-fallback-help"]').text()).toContain(
+      en.dns.fallbackSystemPublicHelp,
+    );
+    expect(w.get('[data-testid="dns-fallback-rule-note"]').text()).toContain(
+      en.dns.fallbackRuleNote,
+    );
+    await info.trigger("mouseenter");
+    await flushPromises();
+    expect(document.body.textContent).toContain(
+      en.dns.fallbackSystemPublicRisk,
+    );
+    expect(document.body.textContent).toContain(en.dns.fallbackSystemRisk);
   });
 
   test("keeps an untouched configuration out of the service entirely", async () => {
@@ -286,6 +434,7 @@ describe("the DNS settings dialog", () => {
     expect(w.text()).toContain(
       en.dns.offKeepsRules.replace("{n}", String(stored.length)),
     );
+    expect(fallbackSelect(w).exists()).toBe(true);
     expect(servers(w)).toHaveLength(0);
     expect(w.text()).not.toContain(en.dns.addRule);
     await w.get("form").trigger("submit");

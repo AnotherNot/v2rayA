@@ -56,6 +56,24 @@ O modo responde a duas perguntas que antes se confundiam: se o módulo roda e se
 
 Salvar grava as regras e o modo em duas requisições, e a caixa de diálogo informa qual delas o serviço aceitou. Uma recusa depois de as regras terem sido gravadas é dita como tal, para que a nova tentativa envie apenas o que falta.
 
+### Modo de fallback do DNS
+
+**Configurações → Configurações de DNS → Modo de fallback do DNS** controla se o módulo DNS pode usar DNS público quando o resolvedor do sistema está inutilizável. A configuração é salva separadamente do modo DNS e também rege a inicialização e o resolvedor direto, por isso fica visível mesmo com o módulo DNS desligado.
+
+- **DNS do sistema, depois DNS público** (padrão): o DNS do sistema é tentado primeiro. O DNS público só é consultado quando todas as tentativas de DNS do sistema falham no nível de transporte — tempo esgotado, erro de discagem ou conexão recusada. Qualquer resposta de DNS interrompe a resolução e nunca consulta o DNS público, incluindo NXDOMAIN, NODATA ou resposta vazia, SERVFAIL/REFUSED e respostas inutilizáveis de loopback ou não especificadas. A lista pública de fallback usa Alibaba (`223.5.5.5`, `223.6.6.6`), Tencent (`119.29.29.29`), Google (`8.8.8.8`, `8.8.4.4`), Cloudflare (`1.1.1.1`, `1.0.0.1`), Quad9 (`9.9.9.9`) e OpenDNS (`208.67.222.222`), com os equivalentes IPv6.
+- **Somente DNS do sistema**: apenas o DNS do sistema e os upstreams diretos configurados são usados; o DNS público nunca é contatado.
+
+Riscos e escolhas:
+
+- Em **DNS do sistema, depois DNS público**, se o DNS do sistema estiver quebrado ou inacessível, os nomes de host em inicialização ou consulta são enviados a provedores de DNS público de terceiros e ficam visíveis para eles. Respostas DNS válidas — NXDOMAIN, NODATA, SERVFAIL, REFUSED e respostas vazias ou inutilizáveis — não disparam consultas públicas.
+- Em **Somente DNS do sistema**, nenhum DNS público de terceiros é contatado, mas quando o DNS do sistema está indisponível ou bloqueado, ou retorna respostas inutilizáveis ou negativas, a inicialização de nomes de host dos upstreams pode falhar e a inicialização do módulo DNS ou a resolução pelos upstreams pode degradar.
+
+O padrão é **DNS do sistema, depois DNS público** por compatibilidade com versões anteriores; altere em **Configurações → Configurações de DNS**. Mudar o modo de fallback não altera as regras de DNS. As regras padrão de DNS enviam nomes privados para `localhost` e todo o resto para `1.0.0.1` pelo proxy — essa é uma regra separada, visível e editável que envia consultas não privadas à Cloudflare pelo proxy. Edite ou substitua as regras para usar outros servidores DNS; o modo de fallback não as afeta.
+
+Quando `/etc/resolv.conf` não existe, o v2rayA não o cria nem grava nele um nameserver público fixo (`223.6.6.6`). No modo de interceptação o v2rayA grava apenas o próprio listener e, conforme o caso, o fallback de resolvedor salvo/sistema/configurado; o DNS do sistema continua sendo a origem dos servidores de bootstrap.
+
+Orientação prática: escolha **Somente DNS do sistema** quando consultas a DNS de terceiros não são permitidas e o DNS do sistema funciona ou você configurou DNS direto; escolha **DNS do sistema, depois DNS público** quando o DNS do sistema pode estar quebrado ou bloqueado e a inicialização de nomes de host dos upstreams é necessária.
+
 ## Compartilhamento com a rede local
 
 **Compartilhamento de portas** faz as entradas SOCKS, HTTP e personalizadas escutarem em todas as interfaces em vez de `127.0.0.1`, para que outros dispositivos possam usar esta máquina como proxy; a porta da API permanece no loopback. Para rotear o tráfego desses dispositivos também pelo proxy transparente, use `redirect`, `tproxy` ou `tun`, ative **Encaminhamento de IP**, mantenha a interface pela qual o tráfego chega fora dos prefixos excluídos e direcione o gateway padrão dos dispositivos para esta máquina; os modos de proxy do sistema não podem fazer isso.

@@ -384,10 +384,27 @@ export default {
       "DNS 模块在自己的地址上运行，但不改动系统解析器、防火墙的 DNS 规则，也不做 TUN 中继。当已有其他程序把 DNS 指向 v2rayA 时使用。",
     modeHijackHelp:
       "DNS 模块运行，并把系统查询指向它：改写解析器、导流 53 端口，下方规则随之生效。加密 DNS 不会被接管。",
+    fallbackMode: "DNS 兜底模式",
+    fallbackSystemPublic: "系统 DNS，失败后使用公共 DNS",
+    fallbackSystem: "仅系统 DNS",
+    fallbackSystemPublicHelp:
+      "先查询系统 DNS。只有当所有系统 DNS 尝试都在传输层失败（超时、拨号错误、连接被拒绝）时，才查询公共 DNS。任何 DNS 响应——包括 NXDOMAIN、空应答、SERVFAIL 或 REFUSED——都会终止解析，绝不会查询公共 DNS。",
+    fallbackSystemHelp:
+      "只使用系统 DNS 和你配置的直连上游；绝不查询公共 DNS。如果系统 DNS 不可用或被拦截，引导解析上游主机名可能失败，DNS 模块启动或上游解析可能退化。",
+    fallbackRiskTitle: "各模式的风险",
+    fallbackSystemPublicRisk:
+      "使用“系统 DNS，失败后使用公共 DNS”时，如果系统 DNS 故障或不可达，正在引导或查询的主机名可能被发送给第三方公共 DNS 提供商（Alibaba、Tencent、Google、Cloudflare、Quad9、OpenDNS），并对其可见。NXDOMAIN、NODATA、SERVFAIL 和空应答不会触发公共查询。",
+    fallbackSystemRisk:
+      "使用“仅系统 DNS”时，绝不会联系第三方公共 DNS；但如果系统 DNS 不可用、被拦截或返回不可用/否定应答，引导解析上游主机名可能失败，DNS 模块启动或上游解析可能退化。",
+    fallbackRuleNote:
+      "默认规则将非私有查询经 proxy 发送到 1.0.0.1，这是一条独立、可编辑的 Cloudflare 规则。兜底模式不会改变 DNS 规则；要使用其他 DNS 服务器，请编辑或替换该规则。",
+    fallbackInfoLabel: "DNS 兜底风险",
     offKeepsRules: "已保存的 {n} 条规则会保留，模式开启后继续生效。",
     saved: "DNS 设置已保存并应用",
     saveFailed: "无法保存 DNS 设置：{message}",
     modeSaveFailed: "DNS 规则已保存，但 DNS 模式未能保存：{message}",
+    fallbackSaveFailed: "DNS 规则已保存，但 DNS 兜底模式未能保存：{message}",
+    settingsSaveFailed: "DNS 规则已保存，但 DNS 设置未能保存：{message}",
     colServer: "DNS 服务器",
     colDomains: "域名列表",
     colOutbound: "出口",

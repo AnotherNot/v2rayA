@@ -97,6 +97,9 @@ export interface VersionResponse {
 /** configure.DnsMode — whether the DNS module runs, and whether the system's queries reach it */
 export type DnsMode = "off" | "service" | "hijack";
 
+/** configure.DnsFallbackMode — when the public DNS fallback may be queried */
+export type DnsFallbackMode = "system" | "system+public";
+
 /** configure.Setting — kept as the backend's own keys; the settings dialog owns the full list. */
 export type Setting = Record<string, unknown> & {
   transparent: string;
@@ -111,6 +114,12 @@ export type Setting = Record<string, unknown> & {
    * service predates the mode
    */
   dnsMode?: string;
+  /**
+   * the fallback mode as the wire carries it: a value this build does not
+   * know is resolved fail-closed to "system", while a missing or empty value
+   * is the compatibility default "system+public"
+   */
+  dnsFallbackMode?: string;
   dnsHijack?: string;
 };
 
