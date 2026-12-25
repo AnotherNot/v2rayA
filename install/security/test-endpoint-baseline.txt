@@ -227,16 +227,6 @@ service/common/netguard/netguard_test.go	1	95a716d68300c6de	public IP	1.1.1.1
 service/common/netguard/netguard_test.go	1	a32af513e3b576e7	public IP	93.184.216.34
 service/common/netguard/netguard_test.go	1	d733626cb12ed03d	public IP	93.184.216.34
 service/common/netguard/netguard_test.go	1	d8542594db561f3f	public IP	1.1.1.1
-service/common/resolv/resolver_test.go	1	309bb8caaedc2898	public IP	223.5.5.5
-service/common/resolv/resolver_test.go	1	40ce9b5a2004df1b	public IP	1.0.0.1
-service/common/resolv/resolver_test.go	1	5157322c881c38a6	public IP	119.29.29.29
-service/common/resolv/resolver_test.go	1	5e7d3049dbe5410e	public IP	208.67.222.222
-service/common/resolv/resolver_test.go	1	6b31d85a4c65e922	public IP	223.6.6.6
-service/common/resolv/resolver_test.go	1	6eef0263ce0135b5	public IP	1.1.1.1
-service/common/resolv/resolver_test.go	1	76e855666ca704cb	public IP	9.9.9.9
-service/common/resolv/resolver_test.go	2	95641fb324158539	public IP	1.0.0.1
-service/common/resolv/resolver_test.go	1	faf298bfa2e346ab	public IP	8.8.4.4
-service/common/resolv/resolver_test.go	1	fd971c8e38435d4d	public IP	8.8.8.8
 service/db/configure/configure_test.go	1	a76fe14af677a3a5	external host	tcp://1.1.1.1
 service/db/configure/configure_test.go	1	a76fe14af677a3a5	public IP	1.1.1.1
 service/db/configure/configure_test.go	1	daf93c83a36c1580	external host	tcp://1.1.1.1

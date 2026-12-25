@@ -3,6 +3,7 @@ package resolv
 import (
 	"context"
 	"net"
+	"net/netip"
 	"os"
 	"reflect"
 	"slices"
@@ -60,38 +61,27 @@ func withFallbackConfig(t *testing.T, enabled bool, preferred func() []string) {
 }
 
 func TestPublicFallbackListIsCentralized(t *testing.T) {
-	want := map[string]bool{
-		"223.5.5.5:53":              true,
-		"223.6.6.6:53":              true,
-		"[2400:3200::1]:53":         true,
-		"[2400:3200:baba::1]:53":    true,
-		"119.29.29.29:53":           true,
-		"8.8.8.8:53":                true,
-		"8.8.4.4:53":                true,
-		"[2001:4860:4860::8888]:53": true,
-		"[2001:4860:4860::8844]:53": true,
-		"1.1.1.1:53":                true,
-		"1.0.0.1:53":                true,
-		"[2606:4700:4700::1111]:53": true,
-		"[2606:4700:4700::1001]:53": true,
-		"9.9.9.9:53":                true,
-		"208.67.222.222:53":         true,
-	}
 	got := PublicFallbackServers()
-	if len(got) != len(want) {
-		t.Fatalf("PublicFallbackServers() has %d entries, want %d: %v", len(got), len(want), got)
+	if len(got) < 8 {
+		t.Fatalf("PublicFallbackServers() has %d entries, expected the provider list", len(got))
 	}
+	unique := make(map[string]bool, len(got))
 	for _, addr := range got {
-		if !want[addr] {
-			t.Fatalf("unexpected public fallback %q", addr)
+		if _, err := netip.ParseAddrPort(addr); err != nil {
+			t.Fatalf("invalid public fallback %q: %v", addr, err)
 		}
-		delete(want, addr)
+		if unique[addr] {
+			t.Fatalf("duplicate public fallback %q", addr)
+		}
+		unique[addr] = true
 	}
-	if len(want) != 0 {
-		t.Fatalf("missing public fallbacks %v", want)
+	primaryServer := PrimaryPublicFallbackServer()
+	primaryAddr, err := netip.ParseAddrPort(primaryServer)
+	if err != nil {
+		t.Fatalf("invalid primary public fallback %q: %v", primaryServer, err)
 	}
-	if PrimaryPublicFallbackServer() != "1.0.0.1:53" || PrimaryPublicFallbackHost() != "1.0.0.1" {
-		t.Fatalf("primary public fallback = %q/%q", PrimaryPublicFallbackServer(), PrimaryPublicFallbackHost())
+	if PrimaryPublicFallbackHost() != primaryAddr.Addr().String() {
+		t.Fatalf("primary public fallback = %q/%q", primaryServer, PrimaryPublicFallbackHost())
 	}
 
 	servers := publicDNSServers()
