@@ -2,6 +2,7 @@ package v2ray
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 
 	"github.com/v2rayA/v2rayA/db/configure"
@@ -44,7 +45,13 @@ func NewServerData(serverInfos []serverInfo) (serverData *ServerData) {
 	// make ps unique
 	link2ServerInfosAfter := make(map[string][]*serverInfo)
 	mPsRenaming := make(map[string]struct{})
-	for link, ois := range link2ServerInfos {
+	orderedLinks := make([]string, 0, len(link2ServerInfos))
+	for link := range link2ServerInfos {
+		orderedLinks = append(orderedLinks, link)
+	}
+	sort.Strings(orderedLinks)
+	for _, link := range orderedLinks {
+		ois := link2ServerInfos[link]
 		ps := link2ServerObj[link].GetName()
 		cnt := 2
 		for {
@@ -84,7 +91,7 @@ func NewServerData(serverInfos []serverInfo) (serverData *ServerData) {
 func (sd *ServerData) ServerObj2ServerInfos() map[serverObj.ServerObj][]*serverInfo {
 	m := make(map[serverObj.ServerObj][]*serverInfo)
 	for link, sObj := range sd.Link2ServerObj {
-		m[sObj] = sd.Link2ServerInfos[link]
+		m[sObj] = append(m[sObj], sd.Link2ServerInfos[link]...)
 	}
 	return m
 }

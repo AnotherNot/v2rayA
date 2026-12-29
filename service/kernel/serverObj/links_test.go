@@ -928,6 +928,38 @@ func TestVlessXHTTPExportMatches3xUI(t *testing.T) {
 	}
 }
 
+func TestVlessXHTTPExportToURLIsStable(t *testing.T) {
+	v := &V2Ray{
+		Protocol:               "vless",
+		Add:                    "example.com",
+		Port:                   "443",
+		ID:                     "b831381d-6324-4d53-ad4f-8cda48b30811",
+		Net:                    "xhttp",
+		TLS:                    "tls",
+		XHTTPMode:              "packet-up",
+		XHTTPHeaders:           `{"X-Own":"1","User-Agent":"agent"}`,
+		XPaddingBytesFrom:      100,
+		XPaddingBytesTo:        200,
+		XPaddingKey:            "x_padding",
+		XPaddingHeader:         "Referer",
+		XPaddingPlacement:      "cookie",
+		XPaddingMethod:         "tokenish",
+		UplinkHTTPMethod:       "POST",
+		ScMaxEachPostBytesFrom: 1000,
+		ScMaxEachPostBytesTo:   2000,
+		XmuxMaxConcurFrom:      4,
+		XmuxMaxConcurTo:        8,
+		NoGRPCHeader:           true,
+		DownloadSettings:       `{"address":"dl.example.com","port":443,"network":"xhttp"}`,
+	}
+	want := v.ExportToURL()
+	for i := range 200 {
+		if got := v.ExportToURL(); got != want {
+			t.Fatalf("ExportToURL changed on call %d:\nwant %s\ngot  %s", i, want, got)
+		}
+	}
+}
+
 func TestVlessXHTTPExportDropsHostHeader(t *testing.T) {
 	v := &V2Ray{
 		Protocol:     "vless",

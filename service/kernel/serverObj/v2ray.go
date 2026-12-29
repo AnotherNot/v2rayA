@@ -2,6 +2,7 @@ package serverObj
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -1196,7 +1197,10 @@ func (v *V2Ray) ExportToURL() string {
 				setValue(&query, "x_padding_bytes", xhttpRangeValue(v.XPaddingBytesFrom, v.XPaddingBytesTo))
 			}
 			if extra := build3XuiXHTTPExtra(v); len(extra) > 0 {
-				if b, err := jsoniter.Marshal(extra); err == nil {
+				// Use the standard encoder so map keys are sorted and the
+				// exported link stays identical across calls; NewServerData
+				// uses ExportToURL as the identity of a node.
+				if b, err := json.Marshal(extra); err == nil {
 					setValue(&query, "extra", string(b))
 				}
 			}
