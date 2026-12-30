@@ -45,7 +45,7 @@
     "highlight.js": "^11.13.0",
     "marked": "^18",
     "prettier": "^3.10.3",
-    "sass": "^1.86.0",
+    "sass": "^2.3.0",
     "typescript": "~6.0.3",
     "urijs": "^1.19.11",
     "vite": "^6.4.5",
